@@ -20,13 +20,12 @@
 /**
  * @fileoverview Duration field with unit normalization.
  */
-'use strict';
 
-goog.provide('Blockly.FieldDuration');
-
-goog.require('Blockly.Colours');
-goog.require('Blockly.DropDownDiv');
-goog.require('Blockly.FieldTextInput');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './colours.js';
+import './dropdowndiv.js';
+import './field_textinput.js';
 
 /**
  * Class for an editable duration field.

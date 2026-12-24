@@ -7,9 +7,12 @@
  * @name Blockly.Highlight
  * @namespace
  **/
-goog.provide('Blockly.Highlight');
 
-goog.require('goog.dom');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import '../closure-library/closure/goog/dom/dom.js';
+
+Blockly.Highlight = Blockly.Highlight || {};
 
 /**
  * A object for all the colours used by the highlighter

@@ -1,7 +1,9 @@
-goog.provide('Blockly.Highlight.RendererVector');
 
-goog.require('Blockly.Highlight');
-goog.require('goog.dom');
+
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './highlight.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 /**
  * Build a static vector report card inspired by the vec2 field.

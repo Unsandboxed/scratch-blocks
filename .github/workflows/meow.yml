@@ -16,29 +16,16 @@ jobs:
       - name: Install node.js
         uses: actions/setup-node@26961cf329f22f6837d5f54c3efd76b480300ace #v4
         with:
-          node-version: '20.13.1'
-          cache: npm
-      - name: Install python
-        uses: actions/setup-python@v5.2.0
-        with:
-          python-version: '3.11.2'
-      - name: Install java
-        uses: actions/setup-java@v4.4.0
-        with:
-          java-version: 17
-          distribution: adopt-hotspot
-          java-package: jre
-      - name: CI and prepublish
+          node-version: '26'
+      - name: Build distribution bundles
         run: |
           npm ci
+          npm run build:dist
       - name: Push build
         run: |
-          echo 'GRR GITHUB IS MEANI ONEE-CHAN HELP!!!!' > /dev/null
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Actions"
-          git add . -f
-          git stash
-          git switch develop-builds
-          git stash pop
-          git commit -m "The blocks of scratch!!!"
-          git push origin develop-builds
+          git fetch --no-tags origin refs/heads/develop-builds
+          git add -f -- dist/vertical.js dist/horizontal.js
+          build=$(git commit-tree "$(git write-tree)" -p FETCH_HEAD -m "Build blocks from $(git rev-parse HEAD)")
+          git push origin "$build:refs/heads/develop-builds"

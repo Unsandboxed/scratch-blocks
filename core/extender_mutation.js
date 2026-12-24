@@ -2,9 +2,9 @@
  * @fileoverview Provides reusable input extension mutation functions.
  */
 
-'use strict';
+import Blockly from './blockly_namespace.js';
 
-goog.provide('Blockly.ExtenderMutation');
+Blockly.ExtenderMutation = Blockly.ExtenderMutation || {};
 
 /** @const {object} Blockly.ExtenderMutation */
 

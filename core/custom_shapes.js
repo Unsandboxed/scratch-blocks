@@ -8,7 +8,10 @@
  * @name Blockly.CustomShapes
  * @namespace
  **/
-goog.provide('Blockly.CustomShapes');
+
+import Blockly from './blockly_namespace.js';
+
+Blockly.CustomShapes = Blockly.CustomShapes || {};
 
 /**
  * A object with all the shapes in it

@@ -2,14 +2,13 @@
  * @fileoverview Object representing a workspace frame.
  * @author Unsandboxed
  */
-'use strict';
 
-goog.provide('Blockly.Frame');
-
-goog.require('Blockly.ContextMenu');
-goog.require('Blockly.Events');
-goog.require('Blockly.utils');
-goog.require('goog.dom');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './contextmenu.js';
+import './events.js';
+import './utils.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 /**
  * @constructor

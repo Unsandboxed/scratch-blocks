@@ -2,11 +2,9 @@
  * @fileoverview Provides reusable colour DOM mutation functions.
  */
 
-'use strict';
-
-goog.provide('Blockly.ColourMutation');
-
-goog.require('goog.color');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import '../closure-library/closure/goog/color/color.js';
 
 /** @const {object} Blockly.ColourMutation */
 var cm = {

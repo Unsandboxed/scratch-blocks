@@ -21,17 +21,13 @@
  * @fileoverview Fix up some polyfill's and stuff :)
  * @author yri5@duck.com (Miyo Sho)
  */
-'use strict';
 
 /* eslint-disable no-undef */
 
-goog.provide('goog.polypatch');
-goog.require('goog.color');
-goog.require('goog.array');
-goog.require('goog.asserts');
-goog.provide('goog.isSafeFunction');
-goog.provide('goog.asserts.assertAtLeastLength');
-goog.provide('goog.queueMicrotask');
+import goog from '../closure-library/closure/goog/base.js';
+import '../closure-library/closure/goog/color/color.js';
+import '../closure-library/closure/goog/array/array.js';
+import '../closure-library/closure/goog/asserts/asserts.js';
 
 goog.polypatch = true;
 

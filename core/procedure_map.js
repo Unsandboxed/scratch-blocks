@@ -1,6 +1,6 @@
-'use strict';
 
-goog.provide('Blockly.ProcedureMap');
+
+import Blockly from './blockly_namespace.js';
 
 Blockly.ProcedureMap = function(workspace) {
   this.procedureMap_ = new Object(null);

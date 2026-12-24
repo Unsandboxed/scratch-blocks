@@ -22,22 +22,18 @@
  * @fileoverview Text input field.
  * @author fraser@google.com (Neil Fraser)
  */
-'use strict';
 
-goog.provide('Blockly.FieldTextInput');
-
-goog.require('Blockly.BlockSvg.render');
-goog.require('Blockly.Colours');
-goog.require('Blockly.Field');
-goog.require('Blockly.Msg');
-goog.require('Blockly.scratchBlocksUtils');
-goog.require('Blockly.utils');
-
-goog.require('goog.asserts');
-goog.require('goog.dom');
-goog.require('goog.dom.TagName');
-goog.require('goog.userAgent');
-
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './colours.js';
+import './field.js';
+import './msg.js';
+import './scratch_blocks_utils.js';
+import './utils.js';
+import '../closure-library/closure/goog/asserts/asserts.js';
+import '../closure-library/closure/goog/dom/dom.js';
+import '../closure-library/closure/goog/dom/tagname.js';
+import '../closure-library/closure/goog/useragent/useragent.js';
 
 /**
  * Class for an editable text field.
@@ -289,23 +285,13 @@ Blockly.FieldTextInput.prototype.getTextMetrics_ = function() {
 /**
  * Measure the widest rendered line in this field.
  * @param {!Array<string>} lines The lines currently displayed in the field.
- * @param {{fontSize: string, fontFamily: string, fontWeight: string}} metrics Font metrics.
  * @return {number} The width of the widest line.
  * @private
  */
-Blockly.FieldTextInput.prototype.getTextWidth_ = function(lines, metrics) {
+Blockly.FieldTextInput.prototype.getTextWidth_ = function(lines) {
   var maxWidth = 0;
-  var tspans = this.textElement_ ? this.textElement_.getElementsByTagName('tspan') : [];
-  for (var i = 0; i < tspans.length; i++) {
-    try {
-      maxWidth = Math.max(maxWidth, tspans[i].getComputedTextLength());
-    } catch (e) {
-      maxWidth = Math.max(maxWidth, Blockly.scratchBlocksUtils.measureText(
-          metrics.fontSize,
-          metrics.fontFamily,
-          metrics.fontWeight,
-          lines[i].replace(new RegExp(Blockly.Field.NBSP, 'g'), ' ')));
-    }
+  for (var i = 0; i < lines.length; i++) {
+    maxWidth = Math.max(maxWidth, Blockly.Field.measureText_(this.textElement_, lines[i]));
   }
   return maxWidth;
 };
@@ -362,7 +348,7 @@ Blockly.FieldTextInput.prototype.render_ = function() {
         lines.length * metrics.lineHeight + 2 * Blockly.FieldTextInput.TEXT_VERTICAL_PADDING);
     this.updateMultilineTextNode_(lines);
 
-    var width = this.getTextWidth_(lines, metrics);
+    var width = this.getTextWidth_(lines);
     this.arrowWidth_ = 0;
     if (this.positionArrow) {
       this.arrowWidth_ = this.positionArrow(width);

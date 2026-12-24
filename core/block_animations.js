@@ -22,9 +22,11 @@
  * @fileoverview Methods animating a block on connection and disconnection.
  * @author fenichel@google.com (Rachel Fenichel)
  */
-'use strict';
 
-goog.provide('Blockly.BlockAnimations');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+
+Blockly.BlockAnimations = Blockly.BlockAnimations || {};
 
 /**
  * Block currently running disconnect wiggle animation.

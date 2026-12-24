@@ -1,6 +1,7 @@
-goog.provide('Blockly.Highlight.RendererPosition');
 
-goog.require('Blockly.Highlight');
+
+import Blockly from './blockly_namespace.js';
+import './highlight.js';
 
 Blockly.Highlight.registerRenderer('position', function(value) {
   var pair = Blockly.Highlight.parsePair_(value);
