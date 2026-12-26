@@ -26,8 +26,6 @@
     "globals": "17.15.0",
     "mocha": "12.0.3",
     "playwright": "1.65.1",
-    "build:dist": "npm run webpack",
-    "watch:dist": "webpack --watch",
     "webpack": "5.112.2",
     "webpack-cli": "6.0.1",
     "webpack-dev-server": "6.1.0"

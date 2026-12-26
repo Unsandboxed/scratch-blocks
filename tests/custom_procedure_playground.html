@@ -29,7 +29,8 @@
     <tr>
       <td></td>
       <td id="editor-actions">
-        <button id="text_number" onclick="addTextNumber()">Add text/number input</button>
+        <button id="text" onclick="addText()">Add text input</button>
+        <button id="number" onclick="addNumber()">Add number input</button>
         <button id="boolean" onclick="addBoolean()">Add boolean input</button>
         <button id="label" onclick="addLabel()">Add label</button>
         <button id="cancelButton" onclick="cancel()">cancel</button>
@@ -201,16 +202,19 @@
     }
 
     function addRandomInput() {
-      var rnd = Math.floor(Math.random() * 3);
+      var rnd = Math.floor(Math.random() * 4);
       switch (rnd) {
         case 0:
-          addTextNumber();
+          addText();
           break;
         case 1:
           addLabel();
           break;
         case 2:
           addBoolean();
+          break;
+        case 3:
+          addNumber();
           break;
       }
     }
