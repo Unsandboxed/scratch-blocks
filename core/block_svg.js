@@ -210,6 +210,10 @@ Blockly.BlockSvg.prototype.select = function() {
   event.workspaceId = this.workspace.id;
   Blockly.Events.fire(event);
   Blockly.selected = this;
+  if (Blockly.rememberFocusedStackRoot_ && this.workspace && !this.workspace.isFlyout &&
+      !(this.workspace.currentGesture_ && this.workspace.currentGesture_.flyout_)) {
+    Blockly.rememberFocusedStackRoot_(this);
+  }
   this.addSelect();
 };
 

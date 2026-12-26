@@ -144,6 +144,34 @@ Blockly.Flyout = function(workspaceOptions) {
    */
   this.recycleBlocks_ = [];
 
+  /**
+   * Last positioned X coordinate for the flyout root.
+   * @type {number}
+   * @private
+   */
+  this.positionX_ = 0;
+
+  /**
+   * Last positioned Y coordinate for the flyout root.
+   * @type {number}
+   * @private
+   */
+  this.positionY_ = 0;
+
+  /**
+   * Current animation offset along the X axis.
+   * @type {number}
+   * @private
+   */
+  this.visibilityOffsetX_ = 0;
+
+  /**
+   * Timer id used to finish hide animations.
+   * @type {?number}
+   * @private
+   */
+  this.hideAnimationTimer_ = null;
+
 };
 
 /**
@@ -265,6 +293,18 @@ Blockly.Flyout.prototype.dragAngleRange_ = 70;
 Blockly.Flyout.prototype.scrollAnimationFraction = 0.3;
 
 /**
+ * Animation duration (ms) for modern flyout visibility transitions.
+ * @type {number}
+ */
+Blockly.Flyout.prototype.visibilityAnimationMs_ = 170;
+
+/**
+ * Slide distance (px) for modern flyout visibility transitions.
+ * @type {number}
+ */
+Blockly.Flyout.prototype.visibilityAnimationOffsetPx_ = 20;
+
+/**
  * Whether to recycle blocks when refreshing the flyout. When false, do not allow
  * anything to be recycled. The default is to recycle.
  * @type {boolean}
@@ -294,6 +334,86 @@ Blockly.Flyout.prototype.createDom = function(tagName) {
   this.svgBackground_ = Blockly.utils.createSvgElement('path',
       {'class': 'blocklyFlyoutBackground'}, this.svgGroup_);
   this.svgGroup_.appendChild(this.workspace_.createDom());
+
+  var fadeIdSuffix = Math.random().toString(36).slice(2, 9);
+  var topGradientId = 'blocklyFlyoutEdgeFadeTopGradient-' + fadeIdSuffix;
+  var bottomGradientId = 'blocklyFlyoutEdgeFadeBottomGradient-' + fadeIdSuffix;
+  var defs = Blockly.utils.createSvgElement('defs', {}, this.svgGroup_);
+
+  var topGradient = Blockly.utils.createSvgElement('linearGradient', {
+    'id': topGradientId,
+    'x1': '0%',
+    'y1': '0%',
+    'x2': '0%',
+    'y2': '100%'
+  }, defs);
+  Blockly.utils.createSvgElement('stop', {
+    'offset': '0%',
+    'stop-color': '#FFFFFF',
+    'stop-opacity': '0.22'
+  }, topGradient);
+  Blockly.utils.createSvgElement('stop', {
+    'offset': '100%',
+    'stop-color': '#FFFFFF',
+    'stop-opacity': '0'
+  }, topGradient);
+
+  var bottomGradient = Blockly.utils.createSvgElement('linearGradient', {
+    'id': bottomGradientId,
+    'x1': '0%',
+    'y1': '0%',
+    'x2': '0%',
+    'y2': '100%'
+  }, defs);
+  Blockly.utils.createSvgElement('stop', {
+    'offset': '0%',
+    'stop-color': '#FFFFFF',
+    'stop-opacity': '0'
+  }, bottomGradient);
+  Blockly.utils.createSvgElement('stop', {
+    'offset': '100%',
+    'stop-color': '#FFFFFF',
+    'stop-opacity': '0.22'
+  }, bottomGradient);
+
+  this.topEdgeFade_ = Blockly.utils.createSvgElement('rect', {
+    'class': 'blocklyFlyoutEdgeFade blocklyFlyoutEdgeFadeTop',
+    'x': 0,
+    'y': 0,
+    'width': 0,
+    'height': 0,
+    'fill': 'url(#' + topGradientId + ')'
+  }, this.svgGroup_);
+
+  this.bottomEdgeFade_ = Blockly.utils.createSvgElement('rect', {
+    'class': 'blocklyFlyoutEdgeFade blocklyFlyoutEdgeFadeBottom',
+    'x': 0,
+    'y': 0,
+    'width': 0,
+    'height': 0,
+    'fill': 'url(#' + bottomGradientId + ')'
+  }, this.svgGroup_);
+
+  this.topEdgeFade_.style.opacity = 0;
+  this.bottomEdgeFade_.style.opacity = 0;
+
+  // Scroll-to-top chevron button — SVG group inside svgGroup_ so it
+  // moves and hides with the flyout automatically.
+  this.scrollTopBtn_ = Blockly.utils.createSvgElement('g', {
+    'class': 'blocklyFlyoutScrollTopBtn',
+    'style': 'display:none'
+  }, this.svgGroup_);
+  Blockly.utils.createSvgElement('circle', {
+    'cx': 0, 'cy': 0, 'r': 14,
+    'fill': '#000000',
+    'fill-opacity': '0.25'
+  }, this.scrollTopBtn_);
+  // Upward-pointing chevron centred at 0,0.
+  Blockly.utils.createSvgElement('path', {
+    'd': 'M0,-5 L6,4 L-6,4 Z',
+    'fill': '#ffffff'
+  }, this.scrollTopBtn_);
+
   return this.svgGroup_;
 };
 
@@ -310,6 +430,22 @@ Blockly.Flyout.prototype.init = function(targetWorkspace) {
       this.horizontalLayout_, false, 'blocklyFlyoutScrollbar');
 
   this.position();
+
+  // Bind scroll-to-top chevron events now that parentToolbox_ is available.
+  var self = this;
+  if ((Blockly.FeatureFlags || {}).enableModernFlyoutScrollToTopChevron && this.scrollTopBtn_) {
+    Blockly.bindEvent_(this.scrollTopBtn_, 'mousedown', null, function(e) {
+      e.stopPropagation();
+    });
+    Blockly.bindEvent_(this.scrollTopBtn_, 'mouseup', null, function(e) {
+      e.stopPropagation();
+      if (self.parentToolbox_ && self.parentToolbox_.selectedItem_) {
+        self.parentToolbox_.scrollToCategoryById(self.parentToolbox_.selectedItem_.id_);
+      } else {
+        self.scrollTo(0);
+      }
+    });
+  }
 
   Array.prototype.push.apply(this.eventWrappers_,
       Blockly.bindEventWithChecks_(this.svgGroup_, 'wheel', this, this.wheel_));
@@ -343,6 +479,10 @@ Blockly.Flyout.prototype.dispose = function() {
     this.workspace_.targetWorkspace = null;
     this.workspace_.dispose();
     this.workspace_ = null;
+  }
+  if (this.scrollTopBtn_) {
+    // scrollTopBtn_ is a child of svgGroup_; removed with it.
+    this.scrollTopBtn_ = null;
   }
   if (this.svgGroup_) {
     goog.dom.removeNode(this.svgGroup_);
@@ -404,8 +544,127 @@ Blockly.Flyout.prototype.setVisible = function(visible) {
 
   this.isVisible_ = visible;
   if (visibilityChanged) {
+    if (this.runVisibilityAnimation_(visible)) {
+      this.refreshDeleteAreaCache_();
+      return;
+    }
     this.updateDisplay_();
+    this.refreshDeleteAreaCache_();
   }
+};
+
+/**
+ * Refresh cached workspace delete bounds after flyout visibility changes.
+ * @private
+ */
+Blockly.Flyout.prototype.refreshDeleteAreaCache_ = function() {
+  if (this.targetWorkspace_ && this.targetWorkspace_.recordCachedAreas) {
+    this.targetWorkspace_.recordCachedAreas();
+  }
+};
+
+/**
+ * Whether modern flyout animation should be applied.
+ * @return {boolean} True when modern vertical toolbox animation is enabled.
+ * @private
+ */
+Blockly.Flyout.prototype.shouldAnimateVisibility_ = function() {
+  if (!(Blockly.FeatureFlags || {}).enableModernFlyoutVisibilityAnimation) {
+    return false;
+  }
+  return !!(this.parentToolbox_ && this.parentToolbox_.getStyleVariant &&
+    this.parentToolbox_.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST &&
+    !this.horizontalLayout_ && this.containerVisible_);
+};
+
+/**
+ * Compute the X slide offset used when hiding/showing the flyout.
+ * @return {number} Positive/negative X offset in px.
+ * @private
+ */
+Blockly.Flyout.prototype.getVisibilitySlideOffsetX_ = function() {
+  return this.toolboxPosition_ == Blockly.TOOLBOX_AT_RIGHT ?
+    this.visibilityAnimationOffsetPx_ : -this.visibilityAnimationOffsetPx_;
+};
+
+/**
+ * Apply the current base position and animation offset to the flyout root.
+ * @private
+ */
+Blockly.Flyout.prototype.applyTransform_ = function() {
+  var transform = 'translate(' + (this.positionX_ + this.visibilityOffsetX_) +
+    'px,' + this.positionY_ + 'px)';
+  Blockly.utils.setCssTransform(this.svgGroup_, transform);
+};
+
+/**
+ * Attempt to animate flyout visibility changes for modern mode.
+ * @param {boolean} visible True if flyout should become visible.
+ * @return {boolean} True if visibility was handled by animation.
+ * @private
+ */
+Blockly.Flyout.prototype.runVisibilityAnimation_ = function(visible) {
+  if (!this.shouldAnimateVisibility_()) {
+    return false;
+  }
+
+  if (this.hideAnimationTimer_ !== null) {
+    clearTimeout(this.hideAnimationTimer_);
+    this.hideAnimationTimer_ = null;
+  }
+
+  var easing = 'cubic-bezier(0.2, 0.0, 0, 1)';
+  this.svgGroup_.style.transition =
+    'transform ' + this.visibilityAnimationMs_ + 'ms ' + easing +
+    ', opacity ' + this.visibilityAnimationMs_ + 'ms ' + easing;
+
+  var animateFrame = (typeof requestAnimationFrame == 'function') ?
+    requestAnimationFrame : function(cb) { setTimeout(cb, 16); };
+
+  if (visible) {
+    this.svgGroup_.style.display = 'block';
+    this.scrollbar_.setContainerVisible(true);
+    this.visibilityOffsetX_ = this.getVisibilitySlideOffsetX_();
+    this.applyTransform_();
+    this.svgGroup_.style.opacity = 0;
+    var self = this;
+    animateFrame(function() {
+      if (!self.isVisible_ || !self.containerVisible_) {
+        return;
+      }
+      self.visibilityOffsetX_ = 0;
+      self.applyTransform_();
+      self.svgGroup_.style.opacity = 1;
+    });
+    return true;
+  }
+
+  this.svgGroup_.style.display = 'block';
+  this.scrollbar_.setContainerVisible(false);
+  this.visibilityOffsetX_ = 0;
+  this.applyTransform_();
+  this.svgGroup_.style.opacity = 1;
+
+  var self = this;
+  animateFrame(function() {
+    if (self.isVisible_ || !self.containerVisible_) {
+      return;
+    }
+    self.visibilityOffsetX_ = self.getVisibilitySlideOffsetX_();
+    self.applyTransform_();
+    self.svgGroup_.style.opacity = 0;
+  });
+
+  this.hideAnimationTimer_ = setTimeout(function() {
+    self.hideAnimationTimer_ = null;
+    if (!self.isVisible_) {
+      self.svgGroup_.style.display = 'none';
+      self.visibilityOffsetX_ = 0;
+      self.applyTransform_();
+    }
+  }, this.visibilityAnimationMs_);
+
+  return true;
 };
 
 /**
@@ -426,6 +685,10 @@ Blockly.Flyout.prototype.setContainerVisible = function(visible) {
  * @private
  */
 Blockly.Flyout.prototype.updateDisplay_ = function() {
+  if (this.hideAnimationTimer_ !== null) {
+    clearTimeout(this.hideAnimationTimer_);
+    this.hideAnimationTimer_ = null;
+  }
   var show = true;
   if (!this.containerVisible_) {
     show = false;
@@ -433,9 +696,52 @@ Blockly.Flyout.prototype.updateDisplay_ = function() {
     show = this.isVisible();
   }
   this.svgGroup_.style.display = show ? 'block' : 'none';
+  this.svgGroup_.style.opacity = show ? 1 : 0;
+  this.visibilityOffsetX_ = 0;
+  this.applyTransform_();
+  if (!this.shouldAnimateVisibility_()) {
+    this.svgGroup_.style.transition = '';
+  }
   // Update the scrollbar's visiblity too since it should mimic the
   // flyout's visibility.
   this.scrollbar_.setContainerVisible(show);
+};
+
+/**
+ * Sync modern-only flyout visual state after runtime theme/flag changes.
+ * Prevents stale transitions, offsets, and controls from lingering when
+ * switching between modern and classic toolbox styles.
+ * @package
+ */
+Blockly.Flyout.prototype.refreshModernUiState_ = function() {
+  if (!this.svgGroup_) {
+    return;
+  }
+
+  if (!this.shouldAnimateVisibility_()) {
+    if (this.hideAnimationTimer_ !== null) {
+      clearTimeout(this.hideAnimationTimer_);
+      this.hideAnimationTimer_ = null;
+    }
+    this.svgGroup_.style.transition = '';
+    this.visibilityOffsetX_ = 0;
+    this.applyTransform_();
+    this.svgGroup_.style.opacity = (this.containerVisible_ && this.isVisible_) ? 1 : 0;
+  }
+
+  var flags = Blockly.FeatureFlags || {};
+  var isModernVariant = !!(this.parentToolbox_ && this.parentToolbox_.getStyleVariant &&
+      this.parentToolbox_.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST);
+
+  if ((!isModernVariant || !flags.enableModernFlyoutEdgeFade) &&
+      this.topEdgeFade_ && this.bottomEdgeFade_) {
+    this.topEdgeFade_.style.opacity = 0;
+    this.bottomEdgeFade_.style.opacity = 0;
+  }
+
+  if ((!isModernVariant || !flags.enableModernFlyoutScrollToTopChevron) && this.scrollTopBtn_) {
+    this.scrollTopBtn_.style.display = 'none';
+  }
 };
 
 /**

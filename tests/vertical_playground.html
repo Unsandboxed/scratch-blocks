@@ -229,7 +229,78 @@
         return toolbox;
       }
 
+      function isModernTheme_() {
+        var div = document.getElementById('blocklyDiv');
+        return div && div.getAttribute('data-theme-style') === 'modern';
+      }
+
+      function applyThemeMode_(isModern) {
+        var div = document.getElementById('blocklyDiv');
+        var toggle = document.getElementById('themeToggle');
+        if (!div) {
+          return;
+        }
+
+        if (isModern) {
+          div.setAttribute('data-theme-style', 'modern');
+        } else {
+          div.removeAttribute('data-theme-style');
+        }
+
+        if (toggle) {
+          toggle.value = isModern ? 'Theme: Modern' : 'Theme: Classic';
+        }
+
+        if (sessionStorage) {
+          sessionStorage.setItem('themeStyle', isModern ? 'modern' : 'classic');
+        }
+
+        if (workspace) {
+          // Apply variant-dependent toolbox geometry synchronously so the
+          // first drag uses correct coordinates and metrics.
+          if (workspace.toolbox_) {
+            if (workspace.toolbox_.updateThemeStyleVariant_) {
+              workspace.toolbox_.updateThemeStyleVariant_();
+            }
+            if (workspace.toolbox_.position) {
+              workspace.toolbox_.position();
+            }
+          }
+
+          // Recompute workspace/flyout metrics after toolbox width changes.
+          Blockly.svgResize(workspace);
+          if (workspace.resizeContents) {
+            workspace.resizeContents();
+          }
+          if (workspace.updateScreenCalculations_) {
+            workspace.updateScreenCalculations_();
+          }
+
+          var flyout = workspace.getFlyout && workspace.getFlyout();
+          if (flyout && flyout.position) {
+            flyout.position();
+          }
+
+          if (workspace.recordCachedAreas) {
+            workspace.recordCachedAreas();
+          }
+        }
+      }
+
+      function toggleThemeMode() {
+        applyThemeMode_(!isModernTheme_());
+      }
+
       function start() {
+        var initialTheme = 'modern';
+        if (sessionStorage) {
+          var savedTheme = sessionStorage.getItem('themeStyle');
+          if (savedTheme === 'classic' || savedTheme === 'modern') {
+            initialTheme = savedTheme;
+          }
+        }
+        applyThemeMode_(initialTheme === 'modern');
+
         var soundsEnabled = null;
         if (sessionStorage) {
           // Restore sounds state.
@@ -547,12 +618,16 @@
       #importExport {
         font-family: monospace;
       }
+
+      #themeToggle {
+        margin-bottom: 0.5em;
+      }
     </style>
   </head>
 
   <body onload="start()">
     <div id="collaborators"></div>
-    <div id="blocklyDiv"></div>
+    <div id="blocklyDiv" data-theme-style="modern"></div>
     <!-- Simple toolbox -->
     <xml id="toolbox-simple" style="display: none">
       <block type="operator_random">
@@ -670,6 +745,9 @@
 
     <!-- Sidebar -->
     <h1>Vertical Blocks</h1>
+    <p>
+      <input type="button" id="themeToggle" value="Theme: Modern" onclick="toggleThemeMode()">
+    </p>
     <p>
       <a href="javascript:void(workspace.setVisible(true))">Show</a>
       - <a href="javascript:void(workspace.setVisible(false))">Hide</a>

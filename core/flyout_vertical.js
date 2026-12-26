@@ -345,6 +345,50 @@ Blockly.VerticalFlyout.prototype.setMetrics_ = function(xyRatio) {
   if (this.categoryScrollPositions) {
     this.selectCategoryByScrollPosition(-this.workspace_.scrollY);
   }
+
+  if (this.topEdgeFade_ && this.bottomEdgeFade_) {
+    var flags = Blockly.FeatureFlags || {};
+    var isModernVariant = this.parentToolbox_ && this.parentToolbox_.getStyleVariant &&
+      this.parentToolbox_.getStyleVariant() == 'modern-list';
+    if (!isModernVariant || !flags.enableModernFlyoutEdgeFade) {
+      this.topEdgeFade_.style.opacity = 0;
+      this.bottomEdgeFade_.style.opacity = 0;
+    } else {
+      var scrollPos = -this.workspace_.scrollY;
+      var maxScroll = Math.max(0, metrics.contentHeight - metrics.viewHeight);
+      this.topEdgeFade_.style.opacity = scrollPos > 2 ? 1 : 0;
+      this.bottomEdgeFade_.style.opacity = scrollPos < maxScroll - 2 ? 1 : 0;
+    }
+  }
+
+  if (this.scrollTopBtn_) {
+    var flags = Blockly.FeatureFlags || {};
+    var isModern = this.parentToolbox_ && this.parentToolbox_.getStyleVariant &&
+      this.parentToolbox_.getStyleVariant() == 'modern-list';
+    var isFlyoutShown = this.isVisible && this.isVisible() && this.containerVisible_;
+    if (!flags.enableModernFlyoutScrollToTopChevron) {
+      this.scrollTopBtn_.style.display = 'none';
+    } else {
+      var scrollOffset = null;
+      if (isModern && this.parentToolbox_ && this.parentToolbox_.getCategoryScrollOffset) {
+        scrollOffset = this.parentToolbox_.getCategoryScrollOffset();
+      }
+      if (!goog.isNumber(scrollOffset) || !isFinite(scrollOffset)) {
+        var scrollY = -this.workspace_.scrollY;
+        var currentCategoryPos = 0;
+        if (isModern && this.categoryScrollPositions) {
+          for (var i = this.categoryScrollPositions.length - 1; i >= 0; i--) {
+            if (scrollY >= this.categoryScrollPositions[i].position) {
+              currentCategoryPos = this.categoryScrollPositions[i].position;
+              break;
+            }
+          }
+        }
+        scrollOffset = scrollY - currentCategoryPos;
+      }
+      this.scrollTopBtn_.style.display = (isModern && isFlyoutShown && scrollOffset > 2) ? '' : 'none';
+    }
+  }
 };
 
 /**
@@ -365,8 +409,7 @@ Blockly.VerticalFlyout.prototype.position = function() {
   this.width_ = this.getWidth();
 
   if (this.parentToolbox_) {
-    var toolboxWidth = this.parentToolbox_.getWidth();
-    var categoryWidth = toolboxWidth - this.width_;
+    var categoryWidth = this.parentToolbox_.getCategoryMenuWidth();
     var x = this.toolboxPosition_ == Blockly.TOOLBOX_AT_RIGHT ?
         targetWorkspaceMetrics.viewWidth : categoryWidth;
     var y = 0;
@@ -383,8 +426,36 @@ Blockly.VerticalFlyout.prototype.position = function() {
 
   this.svgGroup_.setAttribute("width", this.width_);
   this.svgGroup_.setAttribute("height", this.height_);
-  var transform = 'translate(' + x + 'px,' + y + 'px)';
-  Blockly.utils.setCssTransform(this.svgGroup_, transform);
+
+  if (this.topEdgeFade_ && this.bottomEdgeFade_) {
+    var fadeHeight = Math.max(12, Math.min(24, Math.round(this.height_ * 0.05)));
+    this.topEdgeFade_.setAttribute('x', 0);
+    this.topEdgeFade_.setAttribute('y', 0);
+    this.topEdgeFade_.setAttribute('width', this.width_);
+    this.topEdgeFade_.setAttribute('height', fadeHeight);
+    this.bottomEdgeFade_.setAttribute('x', 0);
+    this.bottomEdgeFade_.setAttribute('y', Math.max(0, this.height_ - fadeHeight));
+    this.bottomEdgeFade_.setAttribute('width', this.width_);
+    this.bottomEdgeFade_.setAttribute('height', fadeHeight);
+  }
+
+  this.positionX_ = x;
+  this.positionY_ = y;
+  // Use applyTransform_ so any active slide animation offset is preserved.
+  this.applyTransform_();
+
+  // Position the scroll-to-top chevron over the flyout.
+  if (this.scrollTopBtn_) {
+    if (!(Blockly.FeatureFlags || {}).enableModernFlyoutScrollToTopChevron) {
+      this.scrollTopBtn_.style.display = 'none';
+    } else {
+      var btnSize = 26;
+      var margin = 7;
+      // SVG transform in local coords (svgGroup_ is translated separately).
+      this.scrollTopBtn_.setAttribute('transform',
+          'translate(' + (this.width_ / 2) + ',' + (margin + btnSize / 2) + ')');
+    }
+  }
 
   // Update the scrollbar (if one exists).
   if (this.scrollbar_) {
@@ -392,10 +463,24 @@ Blockly.VerticalFlyout.prototype.position = function() {
     this.scrollbar_.setOrigin(x, y);
     this.scrollbar_.resize();
   }
+
+  // Keep mouse-to-SVG calculations in sync with the latest flyout transform.
+  // Without this, the first drag after a theme/variant position shift can use
+  // a stale inverse CTM and apply a fixed X offset.
+  if (this.workspace_ && this.workspace_.updateInverseScreenCTM) {
+    this.workspace_.updateInverseScreenCTM();
+  }
+  if (this.targetWorkspace_ && this.targetWorkspace_.updateInverseScreenCTM) {
+    this.targetWorkspace_.updateInverseScreenCTM();
+  }
+
   // The blocks need to be visible in order to be laid out and measured
   // correctly, but we don't want the flyout to show up until it's properly
   // sized.  Opacity is set to zero in show().
-  this.svgGroup_.style.opacity = 1;
+  // Do not override opacity while a visibility animation is in flight.
+  if (!this.shouldAnimateVisibility_() || this.isVisible_) {
+    this.svgGroup_.style.opacity = 1;
+  }
 };
 
 /**
