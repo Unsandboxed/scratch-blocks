@@ -2,19 +2,14 @@
  * @fileoverview Classes for frame events.
  * @author Unsandboxed
  */
-'use strict';
 
-goog.provide('Blockly.Events.FrameBase');
-goog.provide('Blockly.Events.FrameChange');
-goog.provide('Blockly.Events.FrameCreate');
-goog.provide('Blockly.Events.FrameDelete');
-
-goog.require('Blockly.Events');
-goog.require('Blockly.Events.Abstract');
-goog.require('Blockly.Frame');
-goog.require('Blockly.Xml');
-
-goog.require('goog.dom');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './events.js';
+import './events_abstract.js';
+import './frame.js';
+import './xml.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 /**
  * Abstract class for a frame event.

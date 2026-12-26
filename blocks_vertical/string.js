@@ -26,15 +26,12 @@
  * prefix to remain compatible with versions of TurboWarp and legacy versions
  * of Unsandboxed. This is not a mistake.
  */
-'use strict';
 
-goog.provide('Blockly.Blocks.string');
-
-goog.require('Blockly.Blocks');
-goog.require('Blockly.Colours');
-goog.require('Blockly.constants');
-goog.require('Blockly.ScratchBlocks.VerticalExtensions');
-
+import Blockly from '../core/blockly_namespace.js';
+import '../core/blocks.js';
+import '../core/colours.js';
+import '../core/constants.js';
+import './vertical_extensions.js';
 
 Blockly.Blocks['operator_length'] = {
   /**

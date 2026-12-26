@@ -22,18 +22,13 @@
  * @fileoverview Colour input field.
  * @author fraser@google.com (Neil Fraser)
  */
-'use strict';
 
-goog.provide('Blockly.FieldColour');
-
-goog.require('Blockly.Field');
-goog.require('Blockly.utils');
-
-goog.require('goog.dom');
-goog.require('goog.events');
-goog.require('goog.style');
-goog.require('goog.ui.ColorPicker');
-
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './field.js';
+import './utils.js';
+import '../closure-library/closure/goog/dom/dom.js';
+import '../closure-library/closure/goog/style/style.js';
 
 /**
  * Class for a colour input field.
@@ -157,7 +152,18 @@ Blockly.FieldColour.prototype.getSize = function() {
  * http://docs.closure-library.googlecode.com/git/closure_goog_ui_colorpicker.js.source.html
  * @type {!Array.<string>}
  */
-Blockly.FieldColour.COLOURS = goog.ui.ColorPicker.SIMPLE_GRID_COLORS;
+Blockly.FieldColour.COLOURS = [
+  '#ffffff', '#cccccc', '#c0c0c0', '#999999', '#666666', '#333333', '#000000',
+  '#ffcccc', '#ff6666', '#ff0000', '#cc0000', '#990000', '#660000', '#330000',
+  '#ffcc99', '#ff9966', '#ff9900', '#ff6600', '#cc6600', '#993300', '#663300',
+  '#ffff99', '#ffff66', '#ffcc66', '#ffcc33', '#cc9933', '#996633', '#663333',
+  '#ffffcc', '#ffff33', '#ffff00', '#ffcc00', '#999900', '#666600', '#333300',
+  '#99ff99', '#66ff99', '#33ff33', '#33cc00', '#009900', '#006600', '#003300',
+  '#99ffff', '#33ffff', '#66cccc', '#00cccc', '#339999', '#336666', '#003333',
+  '#ccffff', '#66ffff', '#33ccff', '#3366ff', '#3333ff', '#000099', '#000066',
+  '#ccccff', '#9999ff', '#6666cc', '#6633ff', '#6600cc', '#333399', '#330099',
+  '#ffccff', '#ff99ff', '#cc66cc', '#cc33cc', '#993399', '#663366', '#330033'
+];
 
 /**
  * Number of columns in the palette.
@@ -200,72 +206,39 @@ Blockly.FieldColour.prototype.showEditor_ = function() {
 
   // Create and add the colour picker, then record the size.
   var picker = this.createWidget_();
-  var paletteSize = goog.style.getSize(picker.getElement());
+  var paletteSize = goog.style.getSize(picker);
 
   // Position the picker to line up with the field.
   Blockly.WidgetDiv.positionWithAnchor(viewportBBox, anchorBBox, paletteSize,
       this.sourceBlock_.RTL);
 
-  // Configure event handler.
-  var thisField = this;
-  Blockly.FieldColour.changeEventKey_ = goog.events.listen(picker,
-      goog.ui.ColorPicker.EventType.CHANGE,
-      function(event) {
-        var colour = event.target.getSelectedColor() || '#000000';
-        Blockly.WidgetDiv.hide();
-        if (thisField.sourceBlock_) {
-          // Call any validation function, and allow it to override.
-          colour = thisField.callValidator(colour);
-        }
-        if (colour !== null) {
-          thisField.setValue(colour);
-        }
-      });
 };
 
 /**
  * Create a color picker widget and render it inside the widget div.
- * @return {!goog.ui.ColorPicker} The newly created color picker.
+ * @return {!HTMLElement} The newly created color picker.
  * @private
  */
 Blockly.FieldColour.prototype.createWidget_ = function() {
-  // Create the palette using Closure.
-  var picker = new goog.ui.ColorPicker();
-  picker.setSize(this.columns_ || Blockly.FieldColour.COLUMNS);
-  picker.setColors(this.colours_ || Blockly.FieldColour.COLOURS);
-  var div = Blockly.WidgetDiv.DIV;
-  picker.render(div);
-
-  // In some builds, Closure palette CSS is not loaded. Provide a minimal
-  // inline fallback so the colour grid is still visible and clickable.
-  var pickerElement = picker.getElement();
-  var pickerSize = goog.style.getSize(pickerElement);
-  if (pickerSize.width === 0 || pickerSize.height === 0) {
-    pickerElement.style.background = '#ffffff';
-    pickerElement.style.border = '1px solid #d9d9d9';
-    pickerElement.style.borderRadius = '4px';
-    pickerElement.style.padding = '6px';
-    pickerElement.style.boxSizing = 'border-box';
-
-    var cells = pickerElement.querySelectorAll('td');
-    for (var i = 0; i < cells.length; i++) {
-      var cell = cells[i];
-      cell.style.width = '18px';
-      cell.style.height = '18px';
-      cell.style.padding = '0';
-      cell.style.border = '1px solid rgba(0, 0, 0, 0.12)';
-      cell.style.cursor = 'pointer';
-      cell.style.boxSizing = 'border-box';
-    }
-
-    var swatches = pickerElement.querySelectorAll('td div');
-    for (var j = 0; j < swatches.length; j++) {
-      swatches[j].style.width = '100%';
-      swatches[j].style.height = '100%';
-    }
-  }
-
-  picker.setSelectedColor(this.getValue());
+  var picker = document.createElement('div');
+  picker.style.cssText = 'display:grid;padding:6px;background:white;border:1px solid #d9d9d9;border-radius:4px';
+  picker.style.gridTemplateColumns = 'repeat(' + (this.columns_ || Blockly.FieldColour.COLUMNS) + ', 18px)';
+  (this.colours_ || Blockly.FieldColour.COLOURS).forEach(function(colour) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.title = colour;
+    button.setAttribute('aria-label', colour);
+    button.setAttribute('aria-pressed', String(colour === this.getValue()));
+    button.style.cssText = 'height:18px;padding:0;border:1px solid #ddd;cursor:pointer';
+    button.style.backgroundColor = colour;
+    button.onclick = function() {
+      Blockly.WidgetDiv.hide();
+      var value = this.sourceBlock_ ? this.callValidator(colour) : colour;
+      if (value !== null) this.setValue(value);
+    }.bind(this);
+    picker.appendChild(button);
+  }, this);
+  Blockly.WidgetDiv.DIV.appendChild(picker);
   return picker;
 };
 
@@ -274,9 +247,6 @@ Blockly.FieldColour.prototype.createWidget_ = function() {
  * @private
  */
 Blockly.FieldColour.widgetDispose_ = function() {
-  if (Blockly.FieldColour.changeEventKey_) {
-    goog.events.unlistenByKey(Blockly.FieldColour.changeEventKey_);
-  }
   Blockly.Events.setGroup(false);
 };
 

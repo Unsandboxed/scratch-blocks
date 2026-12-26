@@ -20,14 +20,13 @@
 /**
  * @fileoverview Vector2 text field.
  */
-'use strict';
 
-goog.provide('Blockly.FieldVec2');
-
-goog.require('Blockly.DropDownDiv');
-goog.require('Blockly.FieldAngle');
-goog.require('Blockly.FieldTextInput');
-goog.require('Blockly.utils');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './dropdowndiv.js';
+import './field_angle.js';
+import './field_textinput.js';
+import './utils.js';
 
 /**
  * Class for an editable vec2 field with "x, y" formatting.

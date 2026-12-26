@@ -22,20 +22,22 @@
  * @fileoverview Utility functions for handling procedures.
  * @author fraser@google.com (Neil Fraser)
  */
-'use strict';
 
 /**
  * @name Blockly.Procedures
  * @namespace
  **/
-goog.provide('Blockly.Procedures');
 
-goog.require('Blockly.Blocks');
-goog.require('Blockly.constants');
-goog.require('Blockly.Events.BlockChange');
-goog.require('Blockly.Field');
-goog.require('Blockly.Names');
-goog.require('Blockly.Workspace');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './blocks.js';
+import './constants.js';
+import './block_events.js';
+import './field.js';
+import './names.js';
+import './workspace.js';
+
+Blockly.Procedures = Blockly.Procedures || {};
 
 Blockly.Procedures.vmCanDeleteDefinitionCallback_ = function(_procCode, _skipGlobalExistsCheck) {
   // Overridden elsewhere, most times in the VM.

@@ -1,7 +1,9 @@
-goog.provide('Blockly.Highlight.RendererColor');
 
-goog.require('Blockly.Highlight');
-goog.require('goog.dom');
+
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './highlight.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 Blockly.Highlight.registerRenderer('color', function(value) {
   var color = (typeof value === 'string') ? value.trim() : null;

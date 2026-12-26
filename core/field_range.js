@@ -20,13 +20,12 @@
 /**
  * @fileoverview Numeric range field.
  */
-'use strict';
 
-goog.provide('Blockly.FieldRange');
-
-goog.require('Blockly.Colours');
-goog.require('Blockly.DropDownDiv');
-goog.require('Blockly.FieldTextInput');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './colours.js';
+import './dropdowndiv.js';
+import './field_textinput.js';
 
 /**
  * Class for an editable range field with "min..max" formatting.

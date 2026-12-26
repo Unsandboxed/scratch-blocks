@@ -9,16 +9,16 @@
  * @fileoverview "Secret transformations": shaking an orphaned block mid-drag
  * cycles it to the next block type in a registered group, with a sparkle.
  */
-'use strict';
 
-goog.provide('Blockly.SecretTransformations');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './block_dragger.js';
+import './events.js';
+import './block_events.js';
+import './insertion_marker_manager.js';
+import './xml.js';
 
-goog.require('Blockly.BlockDragger');
-goog.require('Blockly.Events');
-goog.require('Blockly.Events.BlockCreate');
-goog.require('Blockly.InsertionMarkerManager');
-goog.require('Blockly.Xml');
-
+Blockly.SecretTransformations = Blockly.SecretTransformations || {};
 
 // ─── Registry ────────────────────────────────────────────────────────────────
 
