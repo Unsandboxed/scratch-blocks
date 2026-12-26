@@ -8,7 +8,8 @@
 * @name Blockly.Shpr
 * @namespace
 **/
-goog.provide('Blockly.Shpr');
+
+import Blockly from './blockly_namespace.js';
 
 Blockly.Shpr = {};
 

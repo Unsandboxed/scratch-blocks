@@ -22,23 +22,21 @@
  * @fileoverview Layout code for a vertical variant of the flyout.
  * @author fenichel@google.com (Rachel Fenichel)
  */
-'use strict';
 
-goog.provide('Blockly.VerticalFlyout');
-
-goog.require('Blockly.Block');
-goog.require('Blockly.Comment');
-goog.require('Blockly.Events');
-goog.require('Blockly.Flyout');
-goog.require('Blockly.FlyoutButton');
-goog.require('Blockly.utils');
-goog.require('Blockly.WorkspaceSvg');
-goog.require('goog.dom');
-goog.require('goog.dom.animationFrame.polyfill');
-goog.require('goog.events');
-goog.require('goog.math.Rect');
-goog.require('goog.userAgent');
-
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './block.js';
+import './comment.js';
+import './events.js';
+import './flyout_base.js';
+import './flyout_button.js';
+import './utils.js';
+import './workspace_svg.js';
+import '../closure-library/closure/goog/dom/dom.js';
+import '../closure-library/closure/goog/dom/animationframe/polyfill.js';
+import '../closure-library/closure/goog/events/events.js';
+import '../closure-library/closure/goog/math/rect.js';
+import '../closure-library/closure/goog/useragent/useragent.js';
 
 /**
  * Class for a flyout.
@@ -341,7 +339,7 @@ Blockly.VerticalFlyout.prototype.setMetrics_ = function(xyRatio) {
   this.clipRect_.setAttribute('width', (
     // If we are declipping on hover then we need to be able to see all of the blocks.
     // Otherwise we can just set it to the flyout width and call it a day.
-    this.declipOnHover_ ? 9999999999999999999999999999999 : metrics.viewWidth
+    this.declipOnHover_ ? 1e31 : metrics.viewWidth
   ) + 'px');
 
   if (this.categoryScrollPositions) {

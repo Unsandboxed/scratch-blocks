@@ -1,8 +1,4 @@
-'use strict';
-
-goog.require('goog.queueMicrotask');
-
-goog.provide('Blockly.IntersectionObserver');
+import Blockly from './blockly_namespace.js';
 
 Blockly.IntersectionObserver = function(workspace) {
   this.workspace = workspace;
@@ -38,7 +34,12 @@ Blockly.IntersectionObserver.prototype.queueIntersectionCheck = function() {
   }
   this.intersectionCheckQueued = true;
   // Check for intersections on the next microtick
-  goog.queueMicrotask(this.checkForIntersections);
+  // Prefer to use the native method when available, otherwise fallback to a Promise-based polyfill
+  if (window.queueMicrotask) {
+    window.queueMicrotask(this.checkForIntersections);
+  } else {
+    Promise.resolve().then(this.checkForIntersections);
+  }
 };
 
 Blockly.IntersectionObserver.prototype.checkForIntersections = function() {

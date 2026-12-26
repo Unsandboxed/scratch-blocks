@@ -21,14 +21,12 @@
 /**
  * @fileoverview Constants for graphically rendering a block as SVG.
  */
-'use strict';
 
-goog.provide('Blockly.BlockSvg.constants');
-
-goog.require('Blockly.BlockSvg');
-goog.require('Blockly.scratchBlocksUtils');
-goog.require('Blockly.utils');
-goog.require('Blockly.CustomShapes');
+import Blockly from './blockly_namespace.js';
+import './block_svg.js';
+import './scratch_blocks_utils.js';
+import './utils.js';
+import './custom_shapes.js';
 
 // UI constants for rendering blocks.
 /**

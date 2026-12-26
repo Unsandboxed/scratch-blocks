@@ -18,14 +18,11 @@
  * limitations under the License.
  */
 
-'use strict';
-
-goog.provide('Blockly.Blocks.camera');
-
-goog.require('Blockly.Blocks');
-goog.require('Blockly.Colours');
-goog.require('Blockly.constants');
-goog.require('Blockly.ScratchBlocks.VerticalExtensions');
+import Blockly from '../core/blockly_namespace.js';
+import '../core/blocks.js';
+import '../core/colours.js';
+import '../core/constants.js';
+import './vertical_extensions.js';
 
 Blockly.Blocks['camera_movetoxy'] = {
   /**

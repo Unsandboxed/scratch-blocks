@@ -22,14 +22,13 @@
  * @fileoverview Field for plus and minus button.
  * @author cuizhihui030925@outlook.com (Alex Cui)
  */
-'use strict';
 
-goog.provide('Blockly.FieldExtender');
-
-goog.require('Blockly.Field');
-goog.require('goog.dom');
-goog.require('goog.math');
-goog.require('goog.userAgent');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './field.js';
+import '../closure-library/closure/goog/dom/dom.js';
+import '../closure-library/closure/goog/math/math.js';
+import '../closure-library/closure/goog/useragent/useragent.js';
 
 Blockly.FieldExtender = function(handlePlus, handleMinus, opt_enablePlus, opt_enableMinus, opt_iconLayout,
   opt_autoHideWhenEmptyShadow) {

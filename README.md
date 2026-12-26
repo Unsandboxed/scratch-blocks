@@ -4,15 +4,11 @@ Modified version of TurboWarp/scratch-blocks with some additions and renderer fi
 
 ## Playgrounds
 
- - **Vertical blocks**: https://unsandboxed.github.io/scratch-blocks/tests/vertical_playground_compressed.html
+ - **Vertical blocks**: https://unsandboxed.github.io/scratch-blocks/tests/vertical_playground.html
 
 ## Local development
 
-Requires Node.js (16 or later), Python (2 or 3), and Java. It is known to work in these environments but should work in many others:
-
- - Windows 10, Python 3.12.1 (Microsoft Store), Node.js 20.10.0 (nodejs.org installer), Java 11 (Temurin-11.0.21+9)
- - macOS 14.2.1, Python 3.11.6 (Apple), Node.js 20.10.0 (installed manually), Java 21 (Temurin-21.0.1+12)
- - Ubuntu 22.04, Python 3.10.12 (python3 package), Node.js 20.10.0 (installed manually), Java 11 (openjdk-11-jre package)
+Use Node.js 26, as in CI. The source is bundled by webpack; Java, Python and the Closure compiler are no longer required.
 
 Install dependencies:
 
@@ -20,44 +16,15 @@ Install dependencies:
 npm ci
 ```
 
-Open tests/vertical_playground.html in a browser for development. You don't need to rebuild compressed versions for most changes. Open tests/vertical_playground_compressed.html instead to test if the compressed versions built properly.
-
-To re-build compressed versions, run:
+Start the development server:
 
 ```sh
-npm run prepublish
-```
-
-## Editing scratch-blocks while running scratch-gui
-
-If `scratch-gui` depends on `scratch-blocks` via GitHub refs, you can still develop locally without re-publishing:
-
-1. In `scratch-blocks`:
-
-```sh
-npm ci
-npm run build:dist
-npm link
-```
-
-2. In `scratch-gui`:
-
-```sh
-npm ci
-npm link scratch-blocks
-```
-
-3. For live editing, run these in separate terminals:
-
-```sh
-# scratch-blocks
-npm run watch:dist
-
-# scratch-gui
 npm start
 ```
 
-With this setup, changes that affect `dist/vertical.js` update in the GUI without running `npm run prepublish`.
+Then open http://localhost:8102/tests/vertical_playground.html.
+
+You can also link this repo into scratch-gui's `node_modules`. `require('scratch-blocks')` still returns the vertical Blockly instance. To build standalone bundles in `dist/`, run `npm run build:dist`.
 
 <!--
 #### Scratch Blocks is a library for building creative computing interfaces.

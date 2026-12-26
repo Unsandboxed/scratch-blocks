@@ -1,11 +1,13 @@
-goog.provide('Blockly.Highlight.RendererScript');
 
-goog.require('Blockly.Css');
-goog.require('Blockly.Highlight');
-goog.require('Blockly.Xml');
-goog.require('Blockly.inject');
-goog.require('Blockly.utils');
-goog.require('goog.dom');
+
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './css.js';
+import './highlight.js';
+import './xml.js';
+import './inject.js';
+import './utils.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 /**
  * Resolve Blockly media path for image-backed fields/icons.

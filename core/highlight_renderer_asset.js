@@ -1,7 +1,9 @@
-goog.provide('Blockly.Highlight.RendererAsset');
 
-goog.require('Blockly.Highlight');
-goog.require('goog.dom');
+
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './highlight.js';
+import '../closure-library/closure/goog/dom/dom.js';
 
 Blockly.Highlight.registerRenderer('asset', function(value) {
   if (!value || typeof value !== 'object') {

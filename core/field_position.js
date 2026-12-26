@@ -20,12 +20,11 @@
 /**
  * @fileoverview Position field with optional stage-picker callback.
  */
-'use strict';
 
-goog.provide('Blockly.FieldPosition');
-
-goog.require('Blockly.DropDownDiv');
-goog.require('Blockly.FieldTextInput');
+import goog from '../closure-library/closure/goog/base.js';
+import Blockly from './blockly_namespace.js';
+import './dropdowndiv.js';
+import './field_textinput.js';
 
 /**
  * Class for an editable position field with "x, y" formatting.

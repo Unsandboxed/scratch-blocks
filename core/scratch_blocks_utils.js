@@ -22,14 +22,15 @@
  * @fileoverview Utility methods for Scratch Blocks but not Blockly.
  * @author fenichel@google.com (Rachel Fenichel)
  */
-'use strict';
 
 /**
  * @name Blockly.scratchBlocksUtils
  * @namespace
  **/
-goog.provide('Blockly.scratchBlocksUtils');
 
+import Blockly from './blockly_namespace.js';
+
+Blockly.scratchBlocksUtils = Blockly.scratchBlocksUtils || {};
 
 /**
  * Measure some text using a canvas in-memory.
@@ -68,6 +69,23 @@ Blockly.scratchBlocksUtils.changeObscuredShadowIds = function(block) {
           connection.setShadowDom(shadowDom);
         }
       }
+    }
+  }
+};
+
+/**
+ * Recursively assign fresh IDs to blocks, in-place.
+ * @param {Element} xmlBlock The root XML
+ */
+Blockly.scratchBlocksUtils.changeCopiedBlockIds = function(xmlBlock) {
+  var tagName = xmlBlock.tagName && xmlBlock.tagName.toLowerCase();
+  if (tagName === 'block' || tagName === 'shadow') {
+    xmlBlock.setAttribute('id', Blockly.utils.genUid());
+  }
+  for (var i = 0; i < xmlBlock.childNodes.length; i++) {
+    var child = xmlBlock.childNodes[i];
+    if (child.nodeType === 1) {
+      Blockly.scratchBlocksUtils.changeCopiedBlockIds(child);
     }
   }
 };
