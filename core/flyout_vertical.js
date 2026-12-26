@@ -439,7 +439,6 @@ Blockly.VerticalFlyout.prototype.position = function() {
     this.bottomEdgeFade_.setAttribute('height', fadeHeight);
   }
 
-  var transform = 'translate(' + x + 'px,' + y + 'px)';
   this.positionX_ = x;
   this.positionY_ = y;
   // Use applyTransform_ so any active slide animation offset is preserved.
