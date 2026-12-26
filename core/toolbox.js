@@ -77,6 +77,43 @@ Blockly.Toolbox = function(workspace) {
    */
   this.toolboxPosition = workspace.options.toolboxPosition;
 
+  /**
+   * Active toolbox visual style variant.
+   * @type {string}
+   * @private
+   */
+  this.toolboxStyleVariant_ = '';
+
+  /**
+   * Ancestor element with `data-theme-style`.
+   * @type {?Element}
+   * @private
+   */
+  this.themeStyleHost_ = null;
+
+  /**
+   * Watches `data-theme-style` changes for live variant switching.
+   * @type {?MutationObserver}
+   * @private
+   */
+  this.themeStyleObserver_ = null;
+
+  /**
+   * Remember flyout scroll offsets per category id so returning to a
+   * category restores the user's previous scroll position.
+   * @type {!Object<string, number>}
+   * @private
+   */
+  this.categoryScrollOffsets_ = Object.create(null);
+
+};
+
+/**
+ * Toolbox style variants.
+ * @enum {string}
+ */
+Blockly.Toolbox.StyleVariant = {
+  MODERN_LIST: 'modern-list'
 };
 
 /**
@@ -129,12 +166,15 @@ Blockly.Toolbox.prototype.init = function() {
   var workspace = this.workspace_;
   var svg = this.workspace_.getParentSvg();
 
+  this.initThemeStyleSync_();
+  this.updateThemeStyleVariant_();
+
   /**
    * HTML container for the Toolbox menu.
    * @type {Element}
    */
-  this.HtmlDiv =
-      goog.dom.createDom(goog.dom.TagName.DIV, 'blocklyToolboxDiv');
+    this.HtmlDiv = goog.dom.createDom(
+      goog.dom.TagName.DIV, this.getVariantClassName_('blocklyToolboxDiv'));
   this.HtmlDiv.setAttribute('dir', workspace.RTL ? 'RTL' : 'LTR');
   svg.parentNode.insertBefore(this.HtmlDiv, svg);
 
@@ -205,6 +245,14 @@ Blockly.Toolbox.prototype.updateScroll_ = function(dy) {
  * Dispose of this toolbox.
  */
 Blockly.Toolbox.prototype.dispose = function() {
+  if (this.themeStyleObserver_) {
+    this.themeStyleObserver_.disconnect();
+    this.themeStyleObserver_ = null;
+  }
+  if (this.deleteOverlay_) {
+    goog.dom.removeNode(this.deleteOverlay_);
+    this.deleteOverlay_ = null;
+  }
   this.flyout_.dispose();
   this.categoryMenu_.dispose();
   this.categoryMenu_ = null;
@@ -219,6 +267,7 @@ Blockly.Toolbox.prototype.dispose = function() {
  */
 Blockly.Toolbox.prototype.createFlyout_ = function() {
   var workspace = this.workspace_;
+  var flags = Blockly.FeatureFlags || {};
 
   var options = {
     disabledPatternId: workspace.options.disabledPatternId,
@@ -236,11 +285,34 @@ Blockly.Toolbox.prototype.createFlyout_ = function() {
   } else {
     this.flyout_ = new Blockly.VerticalFlyout(options);
   }
+  this.width = this.flyout_.getWidth() + this.getCategoryMenuWidth();
   this.flyout_.setParentToolbox(this);
 
-  goog.dom.insertSiblingAfter(
-      this.flyout_.createDom('svg'), this.workspace_.getParentSvg());
+  var flyoutSvg = this.flyout_.createDom('svg');
+  if (flyoutSvg) {
+    flyoutSvg.setAttribute('class', this.getVariantClassName_('blocklyFlyout'));
+  }
+  goog.dom.insertSiblingAfter(flyoutSvg, this.workspace_.getParentSvg());
+
+  if (flags.enableModernToolboxDeleteOverlay) {
+    if (!this.deleteOverlay_ && flyoutSvg && flyoutSvg.parentNode) {
+      this.deleteOverlay_ = goog.dom.createDom('div', 'blocklyToolboxDeleteOverlay');
+      this.deleteOverlay_.innerHTML =
+          '<svg class="blocklyToolboxDeleteOverlayIcon" viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">' +
+          '<rect class="blocklyToolboxDeleteOverlayBody" x="18" y="20" width="28" height="28" rx="4" ry="4"></rect>' +
+          '<rect class="blocklyToolboxDeleteOverlayLid" x="15" y="14" width="34" height="5" rx="2.5" ry="2.5"></rect>' +
+          '<rect class="blocklyToolboxDeleteOverlayHandle" x="26" y="10" width="12" height="4" rx="2" ry="2"></rect>' +
+          '</svg>';
+      flyoutSvg.parentNode.appendChild(this.deleteOverlay_);
+    }
+  } else if (this.deleteOverlay_) {
+    goog.dom.removeNode(this.deleteOverlay_);
+    this.deleteOverlay_ = null;
+  }
   this.flyout_.init(workspace);
+  if (flags.enableModernToolboxDeleteOverlay) {
+    this.updateDeleteOverlayBounds_();
+  }
 };
 
 /**
@@ -291,6 +363,145 @@ Blockly.Toolbox.prototype.getWidth = function() {
 };
 
 /**
+ * Get the active toolbox style variant.
+ * @return {string} The active toolbox style variant.
+ */
+Blockly.Toolbox.prototype.getStyleVariant = function() {
+  return this.toolboxStyleVariant_;
+};
+
+/**
+ * Get the width reserved for the category rail.
+ * @return {number} Width of the category rail in pixels.
+ */
+Blockly.Toolbox.prototype.getCategoryMenuWidth = function() {
+  if (this.toolboxStyleVariant_ == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+    return 100;
+  }
+  return 60;
+};
+
+/**
+ * Build the class name for a toolbox-owned element.
+ * @param {string} baseClass The base class name.
+ * @return {string} Space-separated class names.
+ * @private
+ */
+Blockly.Toolbox.prototype.getVariantClassName_ = function(baseClass) {
+  if (!this.toolboxStyleVariant_) {
+    return baseClass;
+  }
+  return baseClass + ' ' + baseClass + 'Variant-' + this.toolboxStyleVariant_;
+};
+
+/**
+ * Find the closest ancestor that declares the current theme style.
+ * @return {?Element} The theme host element, if any.
+ * @private
+ */
+Blockly.Toolbox.prototype.findThemeStyleHost_ = function() {
+  var node = this.workspace_.getParentSvg();
+  while (node) {
+    if (node.getAttribute && node.hasAttribute('data-theme-style')) {
+      return /** @type {!Element} */ (node);
+    }
+    node = node.parentNode;
+  }
+  return null;
+};
+
+/**
+ * Map a theme style name to a toolbox layout variant.
+ * @param {string} themeStyle The active theme style.
+ * @return {string} The toolbox style variant.
+ * @private
+ */
+Blockly.Toolbox.prototype.getStyleVariantForTheme_ = function(themeStyle) {
+  if (themeStyle == 'modern') {
+    return Blockly.Toolbox.StyleVariant.MODERN_LIST;
+  }
+  return '';
+};
+
+/**
+ * Start watching the host theme style so toolbox geometry updates live.
+ * @private
+ */
+Blockly.Toolbox.prototype.initThemeStyleSync_ = function() {
+  this.themeStyleHost_ = this.findThemeStyleHost_();
+  if (!this.themeStyleHost_ || typeof MutationObserver != 'function') {
+    return;
+  }
+  this.themeStyleObserver_ = new MutationObserver(this.updateThemeStyleVariant_.bind(this));
+  this.themeStyleObserver_.observe(this.themeStyleHost_, {
+    attributes: true,
+    attributeFilter: ['data-theme-style']
+  });
+};
+
+/**
+ * Sync toolbox classes and geometry from the host theme style.
+ * @private
+ */
+Blockly.Toolbox.prototype.updateThemeStyleVariant_ = function() {
+  var previousVariant = this.toolboxStyleVariant_;
+  var themeStyle = this.themeStyleHost_ && this.themeStyleHost_.getAttribute ?
+    this.themeStyleHost_.getAttribute('data-theme-style') : '';
+  var nextVariant = this.getStyleVariantForTheme_(themeStyle || '');
+  if (nextVariant == previousVariant) {
+    return;
+  }
+  this.toolboxStyleVariant_ = nextVariant;
+  this.restoreClassicSelectionAfterVariantSwitch_(previousVariant, nextVariant);
+  if (this.HtmlDiv) {
+    this.position();
+  }
+};
+
+/**
+ * When moving from modern to classic mode, ensure a category is selected
+ * and the flyout is visible.
+ * @param {string} previousVariant Variant before the update.
+ * @param {string} nextVariant Variant after the update.
+ * @private
+ */
+Blockly.Toolbox.prototype.restoreClassicSelectionAfterVariantSwitch_ = function(previousVariant, nextVariant) {
+  if (previousVariant != Blockly.Toolbox.StyleVariant.MODERN_LIST ||
+      nextVariant == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+    return;
+  }
+  if (!this.flyout_ || !this.categoryMenu_ || !this.categoryMenu_.categories_ ||
+      this.categoryMenu_.categories_.length == 0) {
+    return;
+  }
+
+  var categoryToSelect = null;
+  if (this.selectedItem_ && this.selectedItem_.id_) {
+    categoryToSelect = this.selectedItem_;
+  }
+
+  if (!categoryToSelect && this.lastCategory_ && this.lastCategory_.id_) {
+    var lastCategoryId = this.lastCategory_.id_;
+    for (var i = 0; i < this.categoryMenu_.categories_.length; i++) {
+      var category = this.categoryMenu_.categories_[i];
+      if (category && category.id_ == lastCategoryId) {
+        categoryToSelect = category;
+        break;
+      }
+    }
+  }
+
+  if (!categoryToSelect) {
+    categoryToSelect = this.categoryMenu_.categories_[0];
+  }
+
+  if (categoryToSelect) {
+    this.setSelectedItem(categoryToSelect, true);
+    this.flyout_.setVisible(true);
+  }
+};
+
+/**
  * Get the height of the toolbox, not including the block menu.
  * @return {number} The height of the toolbox.
  */
@@ -327,7 +538,76 @@ Blockly.Toolbox.prototype.position = function() {
     }
     treeDiv.style.height = '100%';
   }
+  this.width = this.flyout_.getWidth() + this.getCategoryMenuWidth();
+  if (this.HtmlDiv) {
+    this.HtmlDiv.className = this.getVariantClassName_('blocklyToolboxDiv');
+  }
+  if (this.categoryMenu_) {
+    this.categoryMenu_.setStyleVariant(this.toolboxStyleVariant_);
+  }
+  if (this.flyout_ && this.flyout_.svgGroup_) {
+    this.flyout_.svgGroup_.setAttribute('class', this.getVariantClassName_('blocklyFlyout'));
+  }
+  if (this.flyout_ && this.flyout_.refreshModernUiState_) {
+    this.flyout_.refreshModernUiState_();
+  }
+
+  var injectionDiv = svg && svg.parentNode ? svg.parentNode : null;
+  var modernDeleteOverlayEnabled = (Blockly.FeatureFlags || {}).enableModernToolboxDeleteOverlay;
+  var isModernVariant = this.toolboxStyleVariant_ == Blockly.Toolbox.StyleVariant.MODERN_LIST;
+  if (injectionDiv && (!modernDeleteOverlayEnabled || !isModernVariant)) {
+    Blockly.utils.removeClass(injectionDiv, 'blocklyToolboxDeleteMode');
+  }
+
   this.flyout_.position();
+  if ((Blockly.FeatureFlags || {}).enableModernToolboxDeleteOverlay) {
+    this.updateDeleteOverlayBounds_();
+  }
+  if (this.workspace_ && this.workspace_.recordCachedAreas) {
+    this.workspace_.recordCachedAreas();
+  }
+};
+
+/**
+ * Position the modern delete overlay so it covers the toolbox rail and flyout
+ * without spilling over the rest of the workspace.
+ * @private
+ */
+Blockly.Toolbox.prototype.updateDeleteOverlayBounds_ = function() {
+  if (!(Blockly.FeatureFlags || {}).enableModernToolboxDeleteOverlay) {
+    return;
+  }
+  if (!this.deleteOverlay_ || !this.HtmlDiv || !this.flyout_ || !this.flyout_.svgGroup_) {
+    return;
+  }
+  var host = this.workspace_ && this.workspace_.getParentSvg && this.workspace_.getParentSvg();
+  host = host && host.parentNode ? host.parentNode : null;
+  if (!host || !host.getBoundingClientRect) {
+    return;
+  }
+  var hostRect = host.getBoundingClientRect();
+  var toolboxRect = this.HtmlDiv.getBoundingClientRect();
+  var flyoutVisible = !!(this.flyout_.isVisible && this.flyout_.isVisible());
+
+  var left = toolboxRect.left - hostRect.left;
+  var top = toolboxRect.top - hostRect.top;
+  var right = toolboxRect.right - hostRect.left;
+  var bottom = toolboxRect.bottom - hostRect.top;
+
+  // When flyout is open, include flyout area. When closed, keep overlay tight
+  // to the category rail so delete mode doesn't dim a large inactive region.
+  if (flyoutVisible) {
+    var flyoutRect = this.flyout_.svgGroup_.getBoundingClientRect();
+    left = Math.min(toolboxRect.left, flyoutRect.left) - hostRect.left;
+    top = Math.min(toolboxRect.top, flyoutRect.top) - hostRect.top;
+    right = Math.max(toolboxRect.right, flyoutRect.right) - hostRect.left;
+    bottom = Math.max(toolboxRect.bottom, flyoutRect.bottom) - hostRect.top;
+  }
+
+  this.deleteOverlay_.style.left = Math.round(left) + 'px';
+  this.deleteOverlay_.style.top = Math.round(top) + 'px';
+  this.deleteOverlay_.style.width = Math.max(0, Math.round(right - left)) + 'px';
+  this.deleteOverlay_.style.height = Math.max(0, Math.round(bottom - top)) + 'px';
 };
 
 /**
@@ -362,6 +642,31 @@ Blockly.Toolbox.prototype.removeStyle = function(style) {
 Blockly.Toolbox.prototype.getClientRect = function() {
   if (!this.HtmlDiv) {
     return null;
+  }
+
+  var flags = Blockly.FeatureFlags || {};
+  var isModernVariant = this.getStyleVariant &&
+      this.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST;
+
+  if (flags.enableModernToolboxDeleteOverlay && isModernVariant &&
+      this.flyout_ && this.flyout_.svgGroup_) {
+    var toolboxRect = this.HtmlDiv.getBoundingClientRect();
+    var left = toolboxRect.left;
+    var top = toolboxRect.top;
+    var right = toolboxRect.right;
+    var bottom = toolboxRect.bottom;
+
+    // Match delete hit-testing to the overlay footprint: include flyout only
+    // while the flyout is visible.
+    if (this.flyout_.isVisible && this.flyout_.isVisible()) {
+      var flyoutRect = this.flyout_.svgGroup_.getBoundingClientRect();
+      left = Math.min(toolboxRect.left, flyoutRect.left);
+      top = Math.min(toolboxRect.top, flyoutRect.top);
+      right = Math.max(toolboxRect.right, flyoutRect.right);
+      bottom = Math.max(toolboxRect.bottom, flyoutRect.bottom);
+    }
+
+    return new goog.math.Rect(left, top, Math.max(0, right - left), Math.max(0, bottom - top));
   }
 
   // If not an auto closing flyout, always use the (larger) flyout client rect
@@ -431,7 +736,14 @@ Blockly.Toolbox.prototype.getSelectedCategoryId = function() {
  * selected category.
  */
 Blockly.Toolbox.prototype.getCategoryScrollOffset = function() {
+  if (!this.selectedItem_ || !this.selectedItem_.id_ || !this.flyout_ ||
+      !this.flyout_.categoryScrollPositions) {
+    return null;
+  }
   var categoryPos = this.getCategoryPositionById(this.getSelectedCategoryId());
+  if (!goog.isNumber(categoryPos) || !isFinite(categoryPos)) {
+    return null;
+  }
   return this.flyout_.getScrollPos() - categoryPos;
 };
 
@@ -511,17 +823,38 @@ Blockly.Toolbox.prototype.setSelectedItem = function(item, opt_shouldScroll) {
   if (typeof opt_shouldScroll === 'undefined') {
     opt_shouldScroll = true;
   }
+  var preserveCategoryScroll = (Blockly.FeatureFlags || {}).enableCategoryScrollOffsetMemory;
+  if (preserveCategoryScroll && this.selectedItem_ && this.selectedItem_.id_ && this.flyout_ && this.flyout_.categoryScrollPositions) {
+    var previousCategoryId = this.selectedItem_.id_;
+    var previousOffset = this.getCategoryScrollOffset();
+    if (goog.isNumber(previousOffset) && isFinite(previousOffset)) {
+      this.categoryScrollOffsets_[previousCategoryId] = Math.max(0, previousOffset);
+    }
+  }
   if (this.selectedItem_) {
     // They selected a different category but one was already open.  Close it.
     this.selectedItem_.setSelected(false);
   }
   this.selectedItem_ = item;
   if (this.selectedItem_ != null) {
+    this.lastCategory_ = this.selectedItem_;
     this.selectedItem_.setSelected(true);
     // Scroll flyout to the top of the selected category
     var categoryId = item.id_;
     if (opt_shouldScroll) {
-      this.scrollToCategoryById(categoryId);
+      var rememberedOffset = preserveCategoryScroll ? this.categoryScrollOffsets_[categoryId] : undefined;
+      if (goog.isNumber(rememberedOffset) && isFinite(rememberedOffset)) {
+        var categoryPosition = this.getCategoryPositionById(categoryId);
+        var categoryLength = this.getCategoryLengthById(categoryId);
+        if (!goog.isNumber(categoryLength) || !isFinite(categoryLength)) {
+          categoryLength = 0;
+        }
+        var clampedOffset = categoryLength > 0 ? Math.min(Math.max(0, rememberedOffset), categoryLength) : Math.max(0, rememberedOffset);
+        this.flyout_.setVisible(true);
+        this.flyout_.scrollTo(categoryPosition + clampedOffset);
+      } else {
+        this.scrollToCategoryById(categoryId);
+      }
     }
   }
 };
@@ -636,7 +969,17 @@ Blockly.Toolbox.prototype.setSelectedItemFactory = function(item) {
   return function() {
     if (!this.workspace_.isDragging()) {
       if (Math.abs(this.scrollY_ - this.lmbScrollY_) <= 48) {
-        this.setSelectedItem(selectedItem);
+        if (this.selectedItem_ && selectedItem && this.selectedItem_.id_ === selectedItem.id_) {
+          if (this.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST &&
+              (Blockly.FeatureFlags || {}).enableModernCategoryDeselect) {
+            this.setSelectedItem(null, false);
+            this.flyout_.setVisible(false);
+          } else {
+            this.scrollToCategoryById(selectedItem.id_);
+          }
+        } else {
+          this.setSelectedItem(selectedItem);
+        }
       }
       Blockly.Touch.clearTouchIdentifier();
 
@@ -693,9 +1036,37 @@ Blockly.Toolbox.CategoryMenu.prototype.getHeight = function() {
  * Create the DOM for the category menu.
  */
 Blockly.Toolbox.CategoryMenu.prototype.createDom = function() {
-  this.table = goog.dom.createDom('div', this.parent_.horizontalLayout_ ?
-    'scratchCategoryMenuHorizontal' : 'scratchCategoryMenu');
+  var baseClass = this.parent_.horizontalLayout_ ?
+    'scratchCategoryMenuHorizontal' : 'scratchCategoryMenu';
+  this.table = goog.dom.createDom('div', this.getVariantClassName_(baseClass));
   this.parentHtml_.appendChild(this.table);
+};
+
+/**
+ * Build the class name for the category menu wrapper.
+ * @param {string} baseClass Base class name.
+ * @return {string} Space-separated class names.
+ */
+Blockly.Toolbox.CategoryMenu.prototype.getVariantClassName_ = function(baseClass) {
+  var variant = this.parent_.getStyleVariant();
+  if (!variant) {
+    return baseClass;
+  }
+  return baseClass + ' ' + baseClass + 'Variant-' + variant;
+};
+
+/**
+ * Apply a new style variant class to the category menu wrapper.
+ * @param {string} variant Toolbox style variant.
+ */
+Blockly.Toolbox.CategoryMenu.prototype.setStyleVariant = function(variant) {
+  if (!this.table || this.parent_.horizontalLayout_) {
+    return;
+  }
+  this.table.className = this.getVariantClassName_('scratchCategoryMenu');
+  for (var i = 0, category; category = this.categories_[i]; i++) {
+    category.updateTooltip_();
+  }
 };
 
 /**
@@ -798,6 +1169,9 @@ Blockly.Toolbox.Category.prototype.getMenuItemClassName_ = function(selected) {
     'scratchCategoryMenuItem',
     'scratchCategoryId-' + this.id_,
   ];
+  if (this.iconURI_) {
+    classNames.push('scratchCategoryHasIcon');
+  }
   if (selected) {
     classNames.push('categorySelected');
   }
@@ -811,20 +1185,23 @@ Blockly.Toolbox.Category.prototype.createDom = function() {
   var toolbox = this.parent_.parent_;
   this.item_ = goog.dom.createDom('div',
       {'class': this.getMenuItemClassName_()});
+  this.updateTooltip_();
+  this.item_.style.setProperty('--scratch-category-colour', this.colour_);
+  if (this.iconURI_) {
+    this.item_.style.setProperty('--scratch-category-icon-uri', 'url(' + this.iconURI_ + ')');
+  }
   this.label_ = goog.dom.createDom('div',
       {'class': 'scratchCategoryMenuItemLabel'},
       Blockly.utils.replaceMessageReferences(this.name_));
-  if (this.iconURI_) {
-    this.bubble_ = goog.dom.createDom('div',
-        {'class': 'scratchCategoryItemIcon'});
-    this.bubble_.style.backgroundImage = 'url(' + this.iconURI_ + ')';
-  } else {
-    this.bubble_ = goog.dom.createDom('div',
-        {'class': 'scratchCategoryItemBubble'});
-    this.bubble_.style.backgroundColor = this.colour_;
-    this.bubble_.style.borderColor = this.secondaryColour_;
-  }
+  this.bubble_ = goog.dom.createDom('div',
+      {'class': 'scratchCategoryItemBubble'});
+  this.bubble_.style.backgroundColor = this.colour_;
+  this.bubble_.style.borderColor = this.secondaryColour_;
   this.item_.appendChild(this.bubble_);
+  if (this.iconURI_) {
+    this.icon_ = goog.dom.createDom('div', {'class': 'scratchCategoryItemIcon'});
+    this.item_.appendChild(this.icon_);
+  }
   this.item_.appendChild(this.label_);
   this.parentHtml_.appendChild(this.item_);
   Blockly.bindEvent_(
@@ -837,6 +1214,23 @@ Blockly.Toolbox.Category.prototype.createDom = function() {
  */
 Blockly.Toolbox.Category.prototype.setSelected = function(selected) {
   this.item_.className = this.getMenuItemClassName_(selected);
+};
+
+/**
+ * Keep hover tooltip enabled only for modern toolbox mode.
+ * @private
+ */
+Blockly.Toolbox.Category.prototype.updateTooltip_ = function() {
+  if (!this.item_) {
+    return;
+  }
+  var variant = this.parent_ && this.parent_.parent_ ?
+    this.parent_.parent_.getStyleVariant() : '';
+  if (variant == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+    this.item_.setAttribute('title', Blockly.utils.replaceMessageReferences(this.name_ || ''));
+  } else {
+    this.item_.removeAttribute('title');
+  }
 };
 
 /**

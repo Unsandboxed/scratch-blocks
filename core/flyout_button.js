@@ -169,8 +169,11 @@ Blockly.FlyoutButton.prototype.createDom = function() {
     cssClass += ' ' + this.cssClass_;
   }
 
+  var parentSvg = this.isLabel_ && this.workspace_.flyoutLabelLayer_ ?
+      this.workspace_.flyoutLabelLayer_ : this.workspace_.getCanvas();
+
   this.svgGroup_ = Blockly.utils.createSvgElement('g', {'class': cssClass},
-      this.workspace_.getCanvas());
+      parentSvg);
 
   this.addTextSvg(this.isLabel_);
 

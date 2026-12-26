@@ -194,7 +194,7 @@ Blockly.BlockSvg.prototype.render = function(opt_bubble) {
   // width that the first label needs to move over by.
 
   // If this is an extension reporter block, add a horizontal offset.
-  if (this.isScratchExtension && this.outputConnection) {
+  if (this.shouldRenderExtensionBlockIcons_() && this.outputConnection) {
     cursorX += this.RTL ?
       -Blockly.BlockSvg.GRID_UNIT : Blockly.BlockSvg.GRID_UNIT;
   }
@@ -229,6 +229,41 @@ Blockly.BlockSvg.prototype.render = function(opt_bubble) {
 };
 
 /**
+ * Whether extension-leading block icons should be rendered for this block.
+ * @return {boolean} True when extension icon rendering is enabled for this block.
+ * @private
+ */
+Blockly.BlockSvg.prototype.shouldRenderExtensionBlockIcons_ = function() {
+  return this.isScratchExtension &&
+      (Blockly.FeatureFlags || {}).enableExtensionBlockIconURIs !== false;
+};
+
+/**
+ * Whether this field is the leading extension icon/separator pair.
+ * @param {!Blockly.Input} input The input containing the field.
+ * @param {!Blockly.Field} field The field being inspected.
+ * @param {number} fieldIndex Index of the field inside the input row.
+ * @return {boolean} True if this field should be hidden with the feature flag.
+ * @private
+ */
+Blockly.BlockSvg.prototype.isHiddenExtensionLeadingField_ = function(input, field, fieldIndex) {
+  if (this.shouldRenderExtensionBlockIcons_()) {
+    return false;
+  }
+  if (!this.isScratchExtension || !this.inputList || !this.inputList.length ||
+      input !== this.inputList[0]) {
+    return false;
+  }
+  if (fieldIndex === 0 && field instanceof Blockly.FieldImage) {
+    return true;
+  }
+  if (fieldIndex === 1 && field instanceof Blockly.FieldVerticalSeparator) {
+    return true;
+  }
+  return false;
+};
+
+/**
  * Render a list of fields starting at the specified location.
  * @param {!Array.<!Blockly.Field>} fieldList List of fields.
  * @param {number} cursorX X-coordinate to start the fields.
@@ -241,10 +276,17 @@ Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
   if (this.RTL) {
     cursorX = -cursorX;
   }
+  var input = this.inputList && this.inputList.length ? this.inputList[0] : null;
   for (var t = 0, field; field = fieldList[t]; t++) {
     var root = field.getSvgRoot();
     if (!root) {
       continue;
+    }
+    if (this.isHiddenExtensionLeadingField_(input, field, t)) {
+      root.setAttribute('display', 'none');
+      continue;
+    } else {
+      root.removeAttribute('display');
     }
     // In blocks with a notch, fields should be bumped to a min X,
     // to avoid overlapping with the notch. Label and image fields are
@@ -262,7 +304,8 @@ Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
     // If this is an extension block, and this field is the first field, and
     // it is an image field, and this block has a previous connection, bump
     // the image down by one grid unit to align it vertically.
-    if (this.isScratchExtension && (field === this.inputList[0].fieldRow[0])
+    if (this.shouldRenderExtensionBlockIcons_() &&
+        (field === this.inputList[0].fieldRow[0])
         && (field instanceof Blockly.FieldImage) && this.previousConnection) {
       yOffset += Blockly.BlockSvg.GRID_UNIT;
     }
@@ -270,7 +313,7 @@ Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
     // If this is an extension hat block, adjust the height of the vertical
     // separator without adjusting the field height. The effect is to move
     // the bottom end of the line up one grid unit.
-    if (this.isScratchExtension &&
+    if (this.shouldRenderExtensionBlockIcons_() &&
         !this.previousConnection && this.nextConnection &&
         field instanceof Blockly.FieldVerticalSeparator) {
       field.setLineHeight(Blockly.BlockSvg.ICON_SEPARATOR_HEIGHT -
@@ -415,8 +458,14 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
       input.fieldWidth += this.RTL ? -iconWidth : iconWidth;
     }
     var previousFieldEditable = false;
+    var hasVisibleField = false;
     for (var j = 0, field; field = input.fieldRow[j]; j++) {
-      if (j != 0) {
+      if (this.isHiddenExtensionLeadingField_(input, field, j)) {
+        field.renderWidth = 0;
+        field.renderSep = 0;
+        continue;
+      }
+      if (hasVisibleField) {
         input.fieldWidth += Blockly.BlockSvg.SEP_SPACE_X;
       }
       // Get the dimensions of the field.
@@ -430,6 +479,7 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
       }
       row.height = Math.max(row.height, fieldSize.height);
       previousFieldEditable = field.EDITABLE;
+      hasVisibleField = true;
     }
 
     if (row.type != Blockly.BlockSvg.INLINE) {
@@ -523,7 +573,7 @@ Blockly.BlockSvg.prototype.computeInputHeight_ = function(input, row,
     return Blockly.BlockSvg.MIN_STATEMENT_INPUT_HEIGHT;
   } else if (this.outputConnection) {
     // If this is an extension reporter block, make it taller.
-    if (this.isScratchExtension) {
+    if (this.shouldRenderExtensionBlockIcons_()) {
       return Blockly.BlockSvg.MIN_BLOCK_Y_REPORTER + 2 * Blockly.BlockSvg.GRID_UNIT;
     }
 
@@ -541,7 +591,7 @@ Blockly.BlockSvg.prototype.computeInputHeight_ = function(input, row,
   } else {
     // If this is an extension block, and it has a previous connection,
     // make it taller.
-    if (this.isScratchExtension && this.previousConnection) {
+    if (this.shouldRenderExtensionBlockIcons_() && this.previousConnection) {
       return Blockly.BlockSvg.MIN_BLOCK_Y + 2 * Blockly.BlockSvg.GRID_UNIT;
     }
     // All other blocks.
@@ -777,6 +827,76 @@ Blockly.BlockSvg.prototype.computeOutputPadding_ = function(inputRows) {
  * @private
  */
 Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
+  var joinStackCorners = !!((Blockly.FeatureFlags || {}).enableJoinedStackCorners);
+  var widthSimilarityThreshold = 2 * Blockly.BlockSvg.CORNER_RADIUS;
+  var isSubstackStartConnection = function(connection) {
+    if (!connection || !connection.getSourceBlock) {
+      return false;
+    }
+    var sourceBlock = connection.getSourceBlock();
+    if (!sourceBlock || !sourceBlock.inputList) {
+      return false;
+    }
+    for (var i = 0; i < sourceBlock.inputList.length; i++) {
+      var input = sourceBlock.inputList[i];
+      if (input && input.type == Blockly.NEXT_STATEMENT &&
+          input.connection == connection) {
+        return true;
+      }
+    }
+    return false;
+  };
+  var getLocalRenderWidth = function(block) {
+    if (!block) {
+      return null;
+    }
+    if (Number.isFinite(block.width) && block.width > 0) {
+      return block.width;
+    }
+    if (block.getHeightWidth) {
+      return block.getHeightWidth().width;
+    }
+    return null;
+  };
+
+  var currentWidth = Math.max(inputRows.rightEdge || 0,
+      (Number.isFinite(this.width) ? this.width : 0));
+  var previousTargetConnection = this.previousConnection ?
+    this.previousConnection.targetConnection : null;
+  var nextTargetConnection = this.nextConnection ?
+    this.nextConnection.targetConnection : null;
+  var previousIsSubstackStart = isSubstackStartConnection(previousTargetConnection);
+  var blockAbove = this.previousConnection && this.previousConnection.targetBlock ?
+    this.previousConnection.targetBlock() : null;
+  var blockBelow = this.nextConnection && this.nextConnection.targetBlock ?
+    this.nextConnection.targetBlock() : null;
+  var blockAboveWidth = getLocalRenderWidth(blockAbove);
+  var blockBelowWidth = getLocalRenderWidth(blockBelow);
+  var widthEqualityEpsilon = 0.001;
+  var isTopWidthIdentical = blockAboveWidth !== null &&
+    Math.abs(blockAboveWidth - currentWidth) < widthEqualityEpsilon;
+  var isBottomWidthIdentical = blockBelowWidth !== null &&
+    Math.abs(blockBelowWidth - currentWidth) < widthEqualityEpsilon;
+  var isTopWidthClose = blockAboveWidth !== null &&
+    Math.abs(blockAboveWidth - currentWidth) < widthSimilarityThreshold;
+  var isBottomWidthClose = blockBelowWidth !== null &&
+    Math.abs(blockBelowWidth - currentWidth) < widthSimilarityThreshold;
+
+  this.joinTopCornersWithStack_ = joinStackCorners && !!(
+    previousTargetConnection) && !previousIsSubstackStart;
+  this.joinBottomCornersWithStack_ = joinStackCorners && !!(
+    nextTargetConnection);
+  this.flattenTopRightCornerWithStack_ = joinStackCorners &&
+    !!previousTargetConnection && !previousIsSubstackStart &&
+    blockAboveWidth !== null &&
+    (isTopWidthIdentical ||
+      (!isTopWidthClose && blockAboveWidth > currentWidth));
+  this.flattenBottomRightCornerWithStack_ = joinStackCorners &&
+    !!nextTargetConnection &&
+    blockBelowWidth !== null &&
+    (isBottomWidthIdentical ||
+      (!isBottomWidthClose && blockBelowWidth > currentWidth));
+
   this.startHat_ = false;
   // Should the top left corners be rounded or square?
   // Currently, it is squared only if it's a hat.
@@ -912,7 +1032,7 @@ Blockly.BlockSvg.prototype.renderDrawTop_ = function(steps, rightEdge) {
     steps.push(Blockly.BlockSvg.TOP_LEFT_CORNER_DEFINE_HAT);
   } else {
     // Position the cursor at the top-left starting point.
-    if (this.squareTopLeftCorner_) {
+    if (this.squareTopLeftCorner_ || this.joinTopCornersWithStack_) {
       steps.push('m 0,0');
       if (this.startHat_) {
         steps.push(Blockly.BlockSvg.START_HAT_PATH);
@@ -950,7 +1070,8 @@ Blockly.BlockSvg.prototype.renderDrawTop_ = function(steps, rightEdge) {
       // Only do this if notch drops an apple
       if (!this.startHat_) {
         // Space before the notch
-        steps.push('H', notchStart);
+        var notchStartX = notchStart;
+        steps.push('H', notchStartX);
         steps.push(Blockly.BlockSvg.NOTCH_PATH_LEFT);
       };
 
@@ -1025,8 +1146,15 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
       var nextRow = y < inputRows.length - 1 ? inputRows[y + 1] : null;
       var startsAfterStatement = previousRow && previousRow.type == Blockly.NEXT_STATEMENT;
       var endsBeforeStatement = nextRow && nextRow.type == Blockly.NEXT_STATEMENT;
-      var needsTopCorner = y == 0 || startsAfterStatement;
-      var needsBottomCorner = y == inputRows.length - 1 || endsBeforeStatement;
+        var needsTopCorner = y == 0 || startsAfterStatement;
+        var needsBottomCorner = y == inputRows.length - 1 || endsBeforeStatement;
+
+        if (y == 0 && this.flattenTopRightCornerWithStack_) {
+          needsTopCorner = false;
+        }
+        if (y == inputRows.length - 1 && this.flattenBottomRightCornerWithStack_) {
+          needsBottomCorner = false;
+        }
 
       if (!this.edgeShape_) {
         if (hasRoundedRight && needsTopCorner) {
@@ -1190,7 +1318,8 @@ Blockly.BlockSvg.prototype.renderInputShape_ = function(input, x, y) {
  */
 Blockly.BlockSvg.prototype.renderDrawBottom_ = function(steps, cursorY) {
   this.height = cursorY + this.cursorYoffset_;
-  if (!this.edgeShape_ || this.hasStatementInput || this.hasStackConnection) {
+  if ((!this.edgeShape_ || this.hasStatementInput || this.hasStackConnection) &&
+      !this.flattenBottomRightCornerWithStack_) {
     steps.push(this.makeBottomRightCorner());
   }
   if (this.nextConnection) {
@@ -1217,7 +1346,9 @@ Blockly.BlockSvg.prototype.renderDrawBottom_ = function(steps, cursorY) {
         (this.edgeShapeWidth_ - Blockly.BlockSvg.CORNER_RADIUS);
     };
 
-    steps.push('H', notchStart, ' ');
+    var notchStartX = notchStart;
+
+    steps.push('H', notchStartX, ' ');
     steps.push(Blockly.BlockSvg.NOTCH_PATH_RIGHT);
 
     this.nextConnection.setOffsetInBlock(connectionX, cursorY);
@@ -1226,9 +1357,13 @@ Blockly.BlockSvg.prototype.renderDrawBottom_ = function(steps, cursorY) {
   }
   // Bottom horizontal line
   if (!this.edgeShape_) {
-    steps.push('H', Blockly.BlockSvg.CORNER_RADIUS);
-    // Bottom left corner
-    steps.push(this.makeBottomLeftCorner());
+    if (this.joinBottomCornersWithStack_) {
+      steps.push('H', 0);
+    } else {
+      steps.push('H', Blockly.BlockSvg.CORNER_RADIUS);
+      // Bottom left corner
+      steps.push(this.makeBottomLeftCorner());
+    }
   } else {
     if (this.edgeShape_ === Blockly.OUTPUT_SHAPE_VECTOR) {
       steps.push('H', Blockly.BlockSvg.CORNER_RADIUS);

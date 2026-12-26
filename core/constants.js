@@ -307,6 +307,38 @@ Blockly.DELETE_AREA_TRASH = 1;
 Blockly.DELETE_AREA_TOOLBOX = 2;
 
 /**
+ * Feature flags for optional modern UX behaviors.
+ * Each flag defaults to true and can be overridden by defining
+ * Blockly.FeatureFlags.<flagName> before Blockly initializes.
+ * @type {!Object<string, boolean>}
+ */
+Blockly.FeatureFlags = Blockly.FeatureFlags || {};
+if (typeof Blockly.FeatureFlags.enableModernCategoryDeselect === 'undefined') {
+  Blockly.FeatureFlags.enableModernCategoryDeselect = true;
+}
+if (typeof Blockly.FeatureFlags.enableModernFlyoutScrollToTopChevron === 'undefined') {
+  Blockly.FeatureFlags.enableModernFlyoutScrollToTopChevron = true;
+}
+if (typeof Blockly.FeatureFlags.enableModernFlyoutEdgeFade === 'undefined') {
+  Blockly.FeatureFlags.enableModernFlyoutEdgeFade = true;
+}
+if (typeof Blockly.FeatureFlags.enableModernFlyoutVisibilityAnimation === 'undefined') {
+  Blockly.FeatureFlags.enableModernFlyoutVisibilityAnimation = true;
+}
+if (typeof Blockly.FeatureFlags.enableModernToolboxDeleteOverlay === 'undefined') {
+  Blockly.FeatureFlags.enableModernToolboxDeleteOverlay = true;
+}
+if (typeof Blockly.FeatureFlags.enableCategoryScrollOffsetMemory === 'undefined') {
+  Blockly.FeatureFlags.enableCategoryScrollOffsetMemory = true;
+}
+if (typeof Blockly.FeatureFlags.enableJoinedStackCorners === 'undefined') {
+  Blockly.FeatureFlags.enableJoinedStackCorners = false;
+}
+if (typeof Blockly.FeatureFlags.enableExtensionBlockIconURIs === 'undefined') {
+  Blockly.FeatureFlags.enableExtensionBlockIconURIs = true;
+}
+
+/**
  * String for use in the "custom" attribute of a category in toolbox xml.
  * This string indicates that the category should be dynamically populated with
  * variable blocks.
