@@ -828,7 +828,6 @@ Blockly.BlockSvg.prototype.computeOutputPadding_ = function(inputRows) {
  */
 Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
   var joinStackCorners = !!((Blockly.FeatureFlags || {}).enableJoinedStackCorners);
-  var widthSimilarityThreshold = 2 * Blockly.BlockSvg.CORNER_RADIUS;
   var isSubstackStartConnection = function(connection) {
     if (!connection || !connection.getSourceBlock) {
       return false;
@@ -846,56 +845,15 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
     }
     return false;
   };
-  var getLocalRenderWidth = function(block) {
-    if (!block) {
-      return null;
-    }
-    if (Number.isFinite(block.width) && block.width > 0) {
-      return block.width;
-    }
-    if (block.getHeightWidth) {
-      return block.getHeightWidth().width;
-    }
-    return null;
-  };
-
-  var currentWidth = Math.max(inputRows.rightEdge || 0,
-      (Number.isFinite(this.width) ? this.width : 0));
   var previousTargetConnection = this.previousConnection ?
     this.previousConnection.targetConnection : null;
   var nextTargetConnection = this.nextConnection ?
     this.nextConnection.targetConnection : null;
   var previousIsSubstackStart = isSubstackStartConnection(previousTargetConnection);
-  var blockAbove = this.previousConnection && this.previousConnection.targetBlock ?
-    this.previousConnection.targetBlock() : null;
-  var blockBelow = this.nextConnection && this.nextConnection.targetBlock ?
-    this.nextConnection.targetBlock() : null;
-  var blockAboveWidth = getLocalRenderWidth(blockAbove);
-  var blockBelowWidth = getLocalRenderWidth(blockBelow);
-  var widthEqualityEpsilon = 0.001;
-  var isTopWidthIdentical = blockAboveWidth !== null &&
-    Math.abs(blockAboveWidth - currentWidth) < widthEqualityEpsilon;
-  var isBottomWidthIdentical = blockBelowWidth !== null &&
-    Math.abs(blockBelowWidth - currentWidth) < widthEqualityEpsilon;
-  var isTopWidthClose = blockAboveWidth !== null &&
-    Math.abs(blockAboveWidth - currentWidth) < widthSimilarityThreshold;
-  var isBottomWidthClose = blockBelowWidth !== null &&
-    Math.abs(blockBelowWidth - currentWidth) < widthSimilarityThreshold;
-
   this.joinTopCornersWithStack_ = joinStackCorners && !!(
     previousTargetConnection) && !previousIsSubstackStart;
   this.joinBottomCornersWithStack_ = joinStackCorners && !!(
     nextTargetConnection);
-  this.flattenTopRightCornerWithStack_ = joinStackCorners &&
-    !!previousTargetConnection && !previousIsSubstackStart &&
-    blockAboveWidth !== null &&
-    (isTopWidthIdentical ||
-      (!isTopWidthClose && blockAboveWidth > currentWidth));
-  this.flattenBottomRightCornerWithStack_ = joinStackCorners &&
-    !!nextTargetConnection &&
-    blockBelowWidth !== null &&
-    (isBottomWidthIdentical ||
-      (!isBottomWidthClose && blockBelowWidth > currentWidth));
 
   this.startHat_ = false;
   // Should the top left corners be rounded or square?
@@ -960,6 +918,22 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
     // This is awesome.
     this.svgPath_.setAttribute('transform', 'scale(-1 1)');
   }
+
+  // Renders bubble up, not down. A width edit here can also expose (or
+  // cover) the top corner of the next block, which otherwise stays stale.
+  var next = this.joinBottomCornersWithStack_ && this.getNextBlock();
+  if (next && next.rendered && Number.isFinite(next.stackTopEdge_) &&
+      next.flattenTopRightCornerWithStack_ !==
+      Blockly.BlockSvg.shouldFlattenStackEdge_(next.stackTopEdge_, this.stackBottomEdge_)) {
+    next.render(false);
+  }
+};
+
+// Only join identical edges, or the shorter edge at a distinct width step.
+Blockly.BlockSvg.shouldFlattenStackEdge_ = function(edge, neighborEdge) {
+  var delta = neighborEdge - edge;
+  return Math.abs(delta) < 0.001 ||
+      (delta > 0 && delta >= 2 * Blockly.BlockSvg.CORNER_RADIUS);
 };
 
 /**
@@ -1095,6 +1069,12 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
   var cursorX = 0;
   var cursorY = 0;
   var connectionX, connectionY;
+  var above = this.joinTopCornersWithStack_ && this.previousConnection.targetBlock();
+  var below = this.joinBottomCornersWithStack_ && this.getNextBlock();
+  this.stackTopEdge_ = undefined;
+  this.stackBottomEdge_ = inputRows.rightEdge;
+  this.flattenTopRightCornerWithStack_ = false;
+  this.flattenBottomRightCornerWithStack_ = false;
   for (var y = 0, row; row = inputRows[y]; y++) {
     cursorX = row.paddingStart;
     if (y == 0) {
@@ -1149,12 +1129,20 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
         var needsTopCorner = y == 0 || startsAfterStatement;
         var needsBottomCorner = y == inputRows.length - 1 || endsBeforeStatement;
 
-        if (y == 0 && this.flattenTopRightCornerWithStack_) {
-          needsTopCorner = false;
-        }
-        if (y == inputRows.length - 1 && this.flattenBottomRightCornerWithStack_) {
-          needsBottomCorner = false;
-        }
+      // cursorX includes the fields and connected inputs measured this pass.
+      // this.width at the start of renderDraw_ still describes the last pass.
+      if (y == 0) {
+        this.stackTopEdge_ = cursorX;
+        this.flattenTopRightCornerWithStack_ = !!above &&
+            Blockly.BlockSvg.shouldFlattenStackEdge_(cursorX, above.stackBottomEdge_);
+        needsTopCorner = !this.flattenTopRightCornerWithStack_;
+      }
+      if (y == inputRows.length - 1) {
+        this.stackBottomEdge_ = cursorX;
+        this.flattenBottomRightCornerWithStack_ = !!below &&
+            Blockly.BlockSvg.shouldFlattenStackEdge_(cursorX, below.stackTopEdge_);
+        needsBottomCorner = !this.flattenBottomRightCornerWithStack_;
+      }
 
       if (!this.edgeShape_) {
         if (hasRoundedRight && needsTopCorner) {
@@ -1216,12 +1204,12 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
       cursorX = inputRows.statementEdge + Blockly.BlockSvg.NOTCH_WIDTH;
 
       if (this.type == Blockly.PROCEDURES_DEFINITION_BLOCK_TYPE) {
-        this.renderDefineBlock_(steps, inputRows, input, row, cursorY);
+        this.stackBottomEdge_ = this.renderDefineBlock_(steps, inputRows, input, row, cursorY);
       } else {
+        this.stackBottomEdge_ = inputRows.rightEdge;
         Blockly.BlockSvg.drawStatementInputFromTopRight_.call(this, steps, cursorX,
             inputRows.rightEdge, row);
       }
-
       // Create statement connection.
       connectionX = this.RTL ? -cursorX : cursorX;
       input.connection.setOffsetInBlock(connectionX, cursorY + offsetCursorY_);
@@ -1237,6 +1225,12 @@ Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
         steps.push(this.makeTopRightCorner());
         steps.push('v', Blockly.BlockSvg.EXTRA_STATEMENT_ROW_Y - 2 * Blockly.BlockSvg.CORNER_RADIUS); // marker
         cursorY += Blockly.BlockSvg.EXTRA_STATEMENT_ROW_Y;
+      }
+      if (y == inputRows.length - 1 && below &&
+          Blockly.BlockSvg.shouldFlattenStackEdge_(this.stackBottomEdge_, below.stackTopEdge_)) {
+        this.flattenBottomRightCornerWithStack_ = true;
+        // Replace the vertical distance normally covered by the bottom arc.
+        steps.push('v', Blockly.BlockSvg.CORNER_RADIUS);
       }
     }
     cursorY += row.height;
@@ -1659,6 +1653,7 @@ Blockly.BlockSvg.drawStatementInputBottom_ = function(steps, rightEdge, row) {
  *     the bottom.
  * @param {number} cursorY The y position of the start of this row.  Used to
  *     position the following dummy input's fields.
+ * @return {number} Right edge of the outline, including the prototype padding.
  * @private
  */
 Blockly.BlockSvg.prototype.renderDefineBlock_ = function(steps, inputRows,
@@ -1704,6 +1699,7 @@ Blockly.BlockSvg.prototype.renderDefineBlock_ = function(steps, inputRows,
   steps.push('v', row.height);
   // row.height will be used to update the cursor in the calling function.
   row.height += Blockly.BlockSvg.GRID_UNIT;
+  return rightSide + Blockly.BlockSvg.DEFINE_HAT_CORNER_RADIUS;
 };
 
 /**
