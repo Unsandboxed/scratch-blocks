@@ -190,6 +190,9 @@ Blockly.Toolbox.prototype.init = function() {
           // Just close popups.
           Blockly.hideChaff(true);
           this.lmb_ = true;
+          if (this.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+            this.scrollY_ = this.HtmlDiv.scrollTop;
+          }
           this.lmbScrollY_ = this.scrollY_;
           this.clientY_ = e.clientY == null ? this.clientY_ : e.clientY;
         }
@@ -206,6 +209,10 @@ Blockly.Toolbox.prototype.init = function() {
   Blockly.bindEventWithChecks_(this.HtmlDiv, 'wheel', this,
       function(e) {
         if (!this.lmb_) {
+          if (this.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+            // Scroll the container once, rather than also applying the browser's wheel scroll.
+            e.preventDefault();
+          }
           this.updateScroll_(e.deltaY || 0);
         }
       }, /*opt_noCaptureIdentifier*/ false, /*opt_noPreventDefault*/ false);
@@ -232,6 +239,11 @@ Blockly.Toolbox.prototype.init = function() {
  * @protected
  */
 Blockly.Toolbox.prototype.updateScroll_ = function(dy) {
+  if (this.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST) {
+    this.HtmlDiv.scrollTop += dy || 0;
+    this.scrollY_ = this.HtmlDiv.scrollTop;
+    return;
+  }
   if ((+(dy) || 0) != 0) {
     this.scrollY_ = this.scrollY_ + ((+dy) || 0);
   }
@@ -452,6 +464,11 @@ Blockly.Toolbox.prototype.updateThemeStyleVariant_ = function() {
     return;
   }
   this.toolboxStyleVariant_ = nextVariant;
+  if (this.categoryMenu_) {
+    this.categoryMenu_.table.style.transform = '';
+    this.HtmlDiv.scrollTop = 0;
+    this.scrollY_ = 0;
+  }
   this.restoreClassicSelectionAfterVariantSwitch_(previousVariant, nextVariant);
   if (this.HtmlDiv) {
     this.position();
