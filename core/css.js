@@ -834,6 +834,10 @@ Blockly.Css.CONTENT = [
     'fill-opacity: .8;',
   '}',
 
+  '.blocklyFlyoutEdgeGradient stop {',
+    'stop-color: $colour_flyout;',
+  '}',
+
   '.blocklyMainWorkspaceScrollbar {',
     'z-index: 20;',
   '}',
@@ -949,11 +953,14 @@ Blockly.Css.CONTENT = [
     'background: url(<<<PATH>>>/sprites.png) no-repeat -48px -16px !important;',
   '}',
 
-  /* Category tree in Toolbox. */
-  '.blocklyToolboxDiv {',
+  '.blocklyToolboxDeleteOverlay, .blocklyToolboxDiv {',
     '--blockly-modern-fast: 160ms;',
     '--blockly-modern-medium: 220ms;',
     '--blockly-modern-ease: cubic-bezier(0.2, 0, 0, 1);',
+  '}',
+
+  /* Category tree in Toolbox. */
+  '.blocklyToolboxDiv {',
     'background-color: $colour_toolbox;',
     'color: $colour_toolboxText;',
     // Hide the scrollbar because we shall implement our own.
