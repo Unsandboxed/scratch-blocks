@@ -341,6 +341,7 @@ Blockly.Flyout.prototype.createDom = function(tagName) {
   var defs = Blockly.utils.createSvgElement('defs', {}, this.svgGroup_);
 
   var topGradient = Blockly.utils.createSvgElement('linearGradient', {
+    'class': 'blocklyFlyoutEdgeGradient',
     'id': topGradientId,
     'x1': '0%',
     'y1': '0%',
@@ -349,16 +350,15 @@ Blockly.Flyout.prototype.createDom = function(tagName) {
   }, defs);
   Blockly.utils.createSvgElement('stop', {
     'offset': '0%',
-    'stop-color': '#FFFFFF',
     'stop-opacity': '0.22'
   }, topGradient);
   Blockly.utils.createSvgElement('stop', {
     'offset': '100%',
-    'stop-color': '#FFFFFF',
     'stop-opacity': '0'
   }, topGradient);
 
   var bottomGradient = Blockly.utils.createSvgElement('linearGradient', {
+    'class': 'blocklyFlyoutEdgeGradient',
     'id': bottomGradientId,
     'x1': '0%',
     'y1': '0%',
@@ -367,12 +367,10 @@ Blockly.Flyout.prototype.createDom = function(tagName) {
   }, defs);
   Blockly.utils.createSvgElement('stop', {
     'offset': '0%',
-    'stop-color': '#FFFFFF',
     'stop-opacity': '0'
   }, bottomGradient);
   Blockly.utils.createSvgElement('stop', {
     'offset': '100%',
-    'stop-color': '#FFFFFF',
     'stop-opacity': '0.22'
   }, bottomGradient);
 
@@ -431,20 +429,16 @@ Blockly.Flyout.prototype.init = function(targetWorkspace) {
 
   this.position();
 
-  // Bind scroll-to-top chevron events now that parentToolbox_ is available.
-  var self = this;
-  if ((Blockly.FeatureFlags || {}).enableModernFlyoutScrollToTopChevron && this.scrollTopBtn_) {
-    Blockly.bindEvent_(this.scrollTopBtn_, 'mousedown', null, function(e) {
+  if (!this.horizontalLayout_ && this.scrollTopBtn_) {
+    Array.prototype.push.apply(this.eventWrappers_,
+        Blockly.bindEvent_(this.scrollTopBtn_, 'mousedown', this, function(e) {
       e.stopPropagation();
-    });
-    Blockly.bindEvent_(this.scrollTopBtn_, 'mouseup', null, function(e) {
+    }));
+    Array.prototype.push.apply(this.eventWrappers_,
+        Blockly.bindEvent_(this.scrollTopBtn_, 'mouseup', this, function(e) {
       e.stopPropagation();
-      if (self.parentToolbox_ && self.parentToolbox_.selectedItem_) {
-        self.parentToolbox_.scrollToCategoryById(self.parentToolbox_.selectedItem_.id_);
-      } else {
-        self.scrollTo(0);
-      }
-    });
+      this.parentToolbox_.scrollToCategoryById(this.parentToolbox_.getSelectedCategoryId());
+    }));
   }
 
   Array.prototype.push.apply(this.eventWrappers_,
@@ -739,9 +733,22 @@ Blockly.Flyout.prototype.refreshModernUiState_ = function() {
     this.bottomEdgeFade_.style.opacity = 0;
   }
 
-  if ((!isModernVariant || !flags.enableModernFlyoutScrollToTopChevron) && this.scrollTopBtn_) {
-    this.scrollTopBtn_.style.display = 'none';
+  this.updateScrollTopButton_();
+};
+
+Blockly.Flyout.prototype.updateScrollTopButton_ = function() {
+  if (!this.scrollTopBtn_) {
+    return;
   }
+  var toolbox = this.parentToolbox_;
+  var show = !this.horizontalLayout_ && this.containerVisible_ && this.isVisible() &&
+      (Blockly.FeatureFlags || {}).enableModernFlyoutScrollToTopChevron &&
+      toolbox && toolbox.getStyleVariant() == Blockly.Toolbox.StyleVariant.MODERN_LIST &&
+      toolbox.getCategoryScrollOffset() > 2;
+  if (show) {
+    this.scrollTopBtn_.setAttribute('transform', 'translate(' + this.getWidth() / 2 + ',20)');
+  }
+  this.scrollTopBtn_.style.display = show ? '' : 'none';
 };
 
 /**

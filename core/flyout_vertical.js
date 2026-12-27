@@ -361,34 +361,7 @@ Blockly.VerticalFlyout.prototype.setMetrics_ = function(xyRatio) {
     }
   }
 
-  if (this.scrollTopBtn_) {
-    var flags = Blockly.FeatureFlags || {};
-    var isModern = this.parentToolbox_ && this.parentToolbox_.getStyleVariant &&
-      this.parentToolbox_.getStyleVariant() == 'modern-list';
-    var isFlyoutShown = this.isVisible && this.isVisible() && this.containerVisible_;
-    if (!flags.enableModernFlyoutScrollToTopChevron) {
-      this.scrollTopBtn_.style.display = 'none';
-    } else {
-      var scrollOffset = null;
-      if (isModern && this.parentToolbox_ && this.parentToolbox_.getCategoryScrollOffset) {
-        scrollOffset = this.parentToolbox_.getCategoryScrollOffset();
-      }
-      if (!goog.isNumber(scrollOffset) || !isFinite(scrollOffset)) {
-        var scrollY = -this.workspace_.scrollY;
-        var currentCategoryPos = 0;
-        if (isModern && this.categoryScrollPositions) {
-          for (var i = this.categoryScrollPositions.length - 1; i >= 0; i--) {
-            if (scrollY >= this.categoryScrollPositions[i].position) {
-              currentCategoryPos = this.categoryScrollPositions[i].position;
-              break;
-            }
-          }
-        }
-        scrollOffset = scrollY - currentCategoryPos;
-      }
-      this.scrollTopBtn_.style.display = (isModern && isFlyoutShown && scrollOffset > 2) ? '' : 'none';
-    }
-  }
+  this.updateScrollTopButton_();
 };
 
 /**
@@ -444,18 +417,7 @@ Blockly.VerticalFlyout.prototype.position = function() {
   // Use applyTransform_ so any active slide animation offset is preserved.
   this.applyTransform_();
 
-  // Position the scroll-to-top chevron over the flyout.
-  if (this.scrollTopBtn_) {
-    if (!(Blockly.FeatureFlags || {}).enableModernFlyoutScrollToTopChevron) {
-      this.scrollTopBtn_.style.display = 'none';
-    } else {
-      var btnSize = 26;
-      var margin = 7;
-      // SVG transform in local coords (svgGroup_ is translated separately).
-      this.scrollTopBtn_.setAttribute('transform',
-          'translate(' + (this.width_ / 2) + ',' + (margin + btnSize / 2) + ')');
-    }
-  }
+  this.updateScrollTopButton_();
 
   // Update the scrollbar (if one exists).
   if (this.scrollbar_) {
