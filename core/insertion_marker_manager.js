@@ -215,6 +215,7 @@ Blockly.InsertionMarkerManager.prototype.wouldConnectBlock = function() {
 /**
  * Connect to the closest connection and render the results.
  * This should be called at the end of a drag.
+ * @return {?Blockly.Connection} The connection used on the dragged stack.
  * @package
  */
 Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
@@ -238,7 +239,9 @@ Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
         rootBlock.bringToFront();
       }
     }
+    return this.localConnection_;
   }
+  return null;
 };
 
 /**

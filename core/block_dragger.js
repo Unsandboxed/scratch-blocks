@@ -144,6 +144,7 @@ Blockly.BlockDragger.AUTO_EXTEND_REQUIRE_CTRL_KEY = true;
  * @package
  */
 Blockly.BlockDragger.prototype.dispose = function() {
+  this.stopJelly_();
   this.draggingBlock_ = null;
   this.workspace_ = null;
   this.startWorkspace_ = null;
@@ -195,6 +196,14 @@ Blockly.BlockDragger.prototype.startBlockDrag = function(currentDragDeltaXY) {
   }
 
   this.workspace_.setResizesEnabled(false);
+  var root = this.draggingBlock_.getSvgRoot();
+  var mode = Blockly.FeatureFlags.jellyBlocksMode;
+  this.jellyEnabled_ = mode === 'subtle' || mode === 'violence';
+  if (this.jellyEnabled_ && root.getAnimations) {
+    root.getAnimations().forEach(function(animation) {
+      if (animation.id == 'blockly-jelly-landing') animation.cancel();
+    });
+  }
   Blockly.BlockAnimations.disconnectUiStop();
   this.autoExtendModifierPressed_ = false;
 
@@ -261,7 +270,110 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   }
 
   this.updateCursorDuringBlockDrag_(isOutside);
+  if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_ &&
+      !document.documentElement.hasAttribute('data-tw-reduced-motion')) {
+    this.updateJelly_(e, currentDragDeltaXY);
+  } else {
+    this.stopJelly_();
+  }
   return isOutside;
+};
+
+Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
+  var state = this.jelly_;
+  if (!state) {
+    var group = this.workspace_.getBlockDragSurface().getGroup();
+    var pointer = e.changedTouches ? e.changedTouches[0] : e;
+    var matrix = group.getScreenCTM();
+    if (!matrix || !pointer || !isFinite(pointer.clientX) || !isFinite(pointer.clientY)) return;
+    var anchor = new DOMPoint(pointer.clientX, pointer.clientY).matrixTransform(matrix.inverse());
+    // Treat the stack as one mass. Measure its lever arm from the grip only once.
+    var bounds = group.getBBox();
+    var armX = (bounds.x + bounds.width / 2 - anchor.x) * matrix.a;
+    var armY = (bounds.y + bounds.height / 2 - anchor.y) * matrix.d;
+    if (Math.hypot(armX, armY) < 12) armY += bounds.height * matrix.d / 2;
+    var armSquared = Math.max(36 * 36, armX * armX + armY * armY);
+    state = this.jelly_ = {
+      group: group, anchor: anchor, lastX: delta.x, lastY: delta.y,
+      subtle: Blockly.FeatureFlags.jellyBlocksMode === 'subtle',
+      armX: armX / armSquared, armY: armY / armSquared,
+      x: 0, y: 0, vx: 0, vy: 0, frame: 0
+    };
+  }
+  var dx = delta.x - state.lastX;
+  var dy = delta.y - state.lastY;
+  state.lastX = delta.x;
+  state.lastY = delta.y;
+  if (!dx && !dy) return;
+  // Move the grip, not the mass. Project its signed lag onto the two strain axes.
+  state.x -= dx * state.armX - dy * state.armY;
+  state.y -= dx * state.armY + dy * state.armX;
+  if (state.frame) return;
+
+  var lastTime = performance.now();
+  function step(time) {
+    var dt = Math.max(0, time - lastTime);
+    lastTime += dt;
+    Blockly.BlockDragger.advanceJelly_(state, dt / 1000);
+    if (Math.hypot(state.x, state.y) < 0.001 && Math.hypot(state.vx, state.vy) < 0.02) {
+      state.x = state.y = state.vx = state.vy = 0;
+      state.group.removeAttribute('transform');
+      state.frame = 0;
+      return;
+    }
+    state.group.setAttribute('transform', Blockly.BlockDragger.jellyMatrix_(state));
+    state.frame = requestAnimationFrame(step);
+  }
+  state.frame = requestAnimationFrame(step);
+};
+
+Blockly.BlockDragger.advanceJelly_ = function(s, seconds) {
+  // Exact damped spring step, independent of refresh rate (including a skipped frame).
+  var damping = s.subtle ? 18 : 9;
+  var decay = Math.exp(-damping * seconds);
+  var cos = Math.cos(23 * seconds) * decay;
+  var sin = Math.sin(23 * seconds) * decay / 23;
+  var x = s.x;
+  var y = s.y;
+  s.x = (cos + damping * sin) * x + sin * s.vx;
+  s.y = (cos + damping * sin) * y + sin * s.vy;
+  s.vx = (cos - damping * sin) * s.vx - (23 * 23 + damping * damping) * sin * x;
+  s.vy = (cos - damping * sin) * s.vy - (23 * 23 + damping * damping) * sin * y;
+};
+
+Blockly.BlockDragger.jellyMatrix_ = function(state) {
+  // Compress across the stretch axis to preserve area and keep the grab point still.
+  var gain = (state.subtle ? 0.15 : 1) / Math.max(1, Math.hypot(state.x, state.y) / 0.33);
+  var x = state.x * gain;
+  var y = state.y * gain;
+  var anchor = state.anchor;
+  var base = Math.sqrt(1 + x * x + y * y);
+  var a = base + x;
+  var d = base - x;
+  return 'matrix(' + [a, y, y, d, (1 - a) * anchor.x - y * anchor.y,
+      (1 - d) * anchor.y - y * anchor.x].join(',') + ')';
+};
+
+Blockly.BlockDragger.prototype.landJelly_ = function(state) {
+  var root = this.draggingBlock_.getSvgRoot();
+  if (!root || !root.animate) return;
+  if (!state.x && !state.y && !state.vx && !state.vy) state.vx = 1.8;
+  // Continue the same spring on the placed block without a JS frame loop after release.
+  var frames = [];
+  var steps = state.subtle ? 15 : 30;
+  for (var i = 0; i < steps; i++) {
+    frames.push({transform: Blockly.BlockDragger.jellyMatrix_(state)});
+    Blockly.BlockDragger.advanceJelly_(state, 0.025);
+  }
+  frames.push({transform: 'matrix(1,0,0,1,0,0)'});
+  root.animate(frames, {duration: steps * 25, composite: 'add', id: 'blockly-jelly-landing'});
+};
+
+Blockly.BlockDragger.prototype.stopJelly_ = function() {
+  if (!this.jelly_) return;
+  cancelAnimationFrame(this.jelly_.frame);
+  this.jelly_.group.removeAttribute('transform');
+  this.jelly_ = null;
 };
 
 /**
@@ -286,6 +398,8 @@ Blockly.BlockDragger.prototype.shouldAllowAutoExtendNow_ = function() {
 Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
   // Make sure internal state is fresh.
   this.dragBlock(e, currentDragDeltaXY);
+  var jelly = this.jelly_;
+  this.stopJelly_();
   this.dragIconData_ = [];
   var isOutside = this.wasOutside_;
   this.fireEndDragEvent_(isOutside);
@@ -326,7 +440,12 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
     var willConnect = this.draggedConnectionManager_.wouldConnectBlock();
     if (willConnect) {
       // Applying connections also rerenders the relevant blocks.
-      this.draggedConnectionManager_.applyConnections();
+      var connection = this.draggedConnectionManager_.applyConnections();
+      if (jelly && connection) {
+        // The connected notch may belong to a child at the far end of the dragged stack.
+        var origin = this.draggingBlock_.getRelativeToSurfaceXY();
+        jelly.anchor = new goog.math.Coordinate(connection.x_ - origin.x, connection.y_ - origin.y);
+      }
     } else {
       this.draggingBlock_.render();
     }
@@ -334,6 +453,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
     this.maybeRetractUnusedAutoTailAfterDrag_();
     this.scheduleAutoExtendedTailShadowReconcile_(reconcileBlocks);
     this.draggingBlock_.scheduleSnapAndBump();
+    if (jelly && !isOutside) this.landJelly_(jelly);
   }
 
   this.clearAutoExtendDragState_();
