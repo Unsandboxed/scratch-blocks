@@ -106,6 +106,13 @@ Blockly.Toolbox = function(workspace) {
    */
   this.categoryScrollOffsets_ = Object.create(null);
 
+  /**
+   * Optional host callback (movedCategoryId, beforeCategoryId). A null
+   * destination means append. The host owns the order and rebuilds the XML.
+   * @type {?(function(string, ?string):void)|undefined}
+   * @public
+   */
+  this.onCategoryReorder = null;
 };
 
 /**
@@ -222,7 +229,8 @@ Blockly.Toolbox.prototype.init = function() {
       function(e) {
         var oy_ = this.clientY_ || 0;
         this.clientY_ = e.clientY || 0;
-        if (this.lmb_) {
+        var drag = this.categoryMenu_ && this.categoryMenu_.reorder_;
+        if (this.lmb_ && !(drag && (!drag.touch || drag.active))) {
           this.updateScroll_(oy_ - this.clientY_);
         }
       }, /*opt_noCaptureIdentifier*/ false, /*opt_noPreventDefault*/ true);
@@ -268,6 +276,7 @@ Blockly.Toolbox.prototype.dispose = function() {
   this.flyout_.dispose();
   this.categoryMenu_.dispose();
   this.categoryMenu_ = null;
+  this.onCategoryReorder = null;
   goog.dom.removeNode(this.HtmlDiv);
   this.workspace_ = null;
   this.lastCategory_ = null;
@@ -1017,6 +1026,8 @@ Blockly.Toolbox.CategoryMenu = function(parent, parentHtml) {
   this.parent_ = parent;
   this.height_ = 0;
   this.parentHtml_ = parentHtml;
+  this.startReorder_ = this.onReorderStart_.bind(this);
+  this.reorder_ = null;
   this.createDom();
   this.categories_ = [];
 };
@@ -1056,7 +1067,166 @@ Blockly.Toolbox.CategoryMenu.prototype.createDom = function() {
   var baseClass = this.parent_.horizontalLayout_ ?
     'scratchCategoryMenuHorizontal' : 'scratchCategoryMenu';
   this.table = goog.dom.createDom('div', this.getVariantClassName_(baseClass));
+  this.table.addEventListener('mousedown', this.startReorder_);
+  this.table.addEventListener('touchstart', this.startReorder_);
   this.parentHtml_.appendChild(this.table);
+};
+
+/** @private */
+Blockly.Toolbox.CategoryMenu.prototype.onReorderStart_ = function(e) {
+  var toolbox = this.parent_;
+  var touch = e.type == 'touchstart';
+  if (typeof toolbox.onCategoryReorder != 'function' || this.reorder_ ||
+      (touch ? e.touches.length != 1 : e.button != 0 || Blockly.utils.isRightButton(e))) {
+    return;
+  }
+  var source = this.categories_.find(function(category) {
+    return category.id_ && category.parentHtml_.contains(e.target);
+  });
+  if (!source) return;
+
+  var menu = this;
+  var doc = this.table.ownerDocument;
+  var start = touch ? e.changedTouches[0] : e;
+  var drag = this.reorder_ = {touch: touch, active: false, swipe: false};
+  var moveEvent = touch ? 'touchmove' : 'mousemove';
+  var endEvent = touch ? 'touchend' : 'mouseup';
+  function point(event) {
+    if (!touch) return event;
+    for (var i = 0; i < event.changedTouches.length; i++) {
+      if (event.changedTouches[i].identifier == start.identifier) return event.changedTouches[i];
+    }
+    return null;
+  }
+  function activate() {
+    if (typeof toolbox.onCategoryReorder != 'function') return;
+    drag.active = true;
+    drag.from = menu.categories_.indexOf(source);
+    drag.start = start;
+    source.parentHtml_.classList.add('scratchCategoryLifted');
+    menu.table.classList.add('scratchCategorySorting');
+    menu.updateReorderPreview_(start);
+  }
+  function abandonTouch() {
+    clearTimeout(drag.timer);
+    drag.swipe = true;
+    drag.active = false;
+    menu.clearReorderPreview_();
+  }
+  function move(event) {
+    var p = point(event);
+    if (!p || drag.swipe) return;
+    if (!drag.active) {
+      var dx = p.clientX - start.clientX;
+      var dy = p.clientY - start.clientY;
+      if (Math.hypot(dx, dy) < Blockly.FLYOUT_DRAG_RADIUS) return;
+      if (touch) {
+        abandonTouch();
+        return;
+      }
+      activate();
+    }
+    if (drag.active) {
+      event.preventDefault();
+      menu.updateReorderPreview_(p);
+    }
+  }
+  function end(event) {
+    var p = point(event);
+    if (!p || (!touch && event.button != 0)) return;
+    var cancel = event.type == 'touchcancel';
+    var index = drag.active && !cancel ? menu.updateReorderPreview_(p) : -1;
+    var from = menu.categories_.indexOf(source);
+    var before = menu.categories_[index];
+    if (drag.active || drag.swipe || cancel) {
+      // Don't let the release select a category after a drag.
+      event.stopPropagation();
+      event.preventDefault();
+    }
+    cleanup();
+    if (index >= 0 && index != from && index != from + 1 &&
+        (!before || before.id_) && typeof toolbox.onCategoryReorder == 'function') {
+      toolbox.onCategoryReorder(source.id_, before ? before.id_ : null);
+    }
+  }
+  function contextMenu(event) {
+    if (touch && !drag.swipe) event.preventDefault();
+  }
+  function cleanup() {
+    clearTimeout(drag.timer);
+    menu.clearReorderPreview_();
+    menu.reorder_ = null;
+    toolbox.lmb_ = false;
+    doc.removeEventListener(moveEvent, move, true);
+    doc.removeEventListener(endEvent, end, true);
+    doc.removeEventListener('touchstart', abandonTouch, true);
+    doc.removeEventListener('touchcancel', end, true);
+    menu.table.removeEventListener('contextmenu', contextMenu);
+    doc.defaultView.removeEventListener('blur', cleanup);
+  }
+  drag.cleanup = cleanup;
+  doc.addEventListener(moveEvent, move, {capture: true, passive: false});
+  doc.addEventListener(endEvent, end, {capture: true, passive: false});
+  doc.defaultView.addEventListener('blur', cleanup);
+  if (touch) {
+    drag.timer = setTimeout(activate, Blockly.LONGPRESS);
+    doc.addEventListener('touchstart', abandonTouch, true);
+    doc.addEventListener('touchcancel', end, true);
+    this.table.addEventListener('contextmenu', contextMenu);
+  }
+};
+
+/** @private */
+Blockly.Toolbox.CategoryMenu.prototype.clearReorderPreview_ = function() {
+  if (!this.table.classList.contains('scratchCategorySorting')) return;
+  this.table.classList.remove('scratchCategorySorting');
+  this.categories_.forEach(function(category) {
+    category.parentHtml_.classList.remove('scratchCategoryLifted');
+    category.item_.style.removeProperty('--category-drag-x');
+    category.item_.style.removeProperty('--category-drag-y');
+  });
+};
+
+/** Preview the insertion slot without moving the rows used for hit testing. @private */
+Blockly.Toolbox.CategoryMenu.prototype.updateReorderPreview_ = function(p) {
+  var drag = this.reorder_;
+  var rail = this.parentHtml_.getBoundingClientRect();
+  var x = p.clientX, y = p.clientY;
+  var inside = x >= rail.left && x < rail.right && y >= rail.top && y < rail.bottom;
+  var horizontal = this.parent_.horizontalLayout_;
+  var rects = this.categories_.map(function(category) {
+    return category.parentHtml_.getBoundingClientRect();
+  });
+  var best = Infinity, index = -1, after = false;
+  for (var i = 0; inside && i < rects.length; i++) {
+    var rect = rects[i];
+    var dx = Math.max(rect.left - x, 0, x - rect.right);
+    var dy = Math.max(rect.top - y, 0, y - rect.bottom);
+    var distance = dx * dx + dy * dy;
+    if (distance < best) {
+      best = distance;
+      index = i;
+      after = horizontal ? x >= (rect.left + rect.right) / 2 : y >= (rect.top + rect.bottom) / 2;
+    }
+  }
+  var before = index < 0 ? -1 : index + (after ? 1 : 0);
+  var target = before < 0 ? drag.from : before - (before > drag.from ? 1 : 0);
+  this.categories_.forEach(function(category, i) {
+    var dx = 0, dy = 0;
+    if (i == drag.from) {
+      dx = horizontal ? x - drag.start.clientX : 0;
+      dy = y - drag.start.clientY;
+    } else {
+      var slot = i;
+      if (i >= target && i < drag.from) slot++;
+      if (i <= target && i > drag.from) slot--;
+      dx = rects[slot].left - rects[i].left;
+      dy = rects[slot].top - rects[i].top;
+    }
+    category.item_.style.setProperty('--category-drag-x', dx + 'px');
+    category.item_.style.setProperty('--category-drag-y', dy + 'px');
+  });
+  return before;
 };
 
 /**
@@ -1125,11 +1295,14 @@ Blockly.Toolbox.CategoryMenu.prototype.populate = function(domTree) {
  * Dispose of this Category Menu and all of its children.
  */
 Blockly.Toolbox.CategoryMenu.prototype.dispose = function() {
+  if (this.reorder_) this.reorder_.cleanup();
   for (var i = 0, category; category = this.categories_[i]; i++) {
     category.dispose();
   }
   this.categories_ = [];
   if (this.table) {
+    this.table.removeEventListener('mousedown', this.startReorder_);
+    this.table.removeEventListener('touchstart', this.startReorder_);
     goog.dom.removeNode(this.table);
     this.table = null;
   }
