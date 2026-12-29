@@ -85,6 +85,8 @@ Blockly.BlockDragger = function(block, workspace) {
    * @private
    */
   this.wasOutside_ = false;
+  this.soundPreviewConnection_ = null;
+  this.previewSoundTimer_ = null;
 
   /**
    * The location of the top left corner of the dragging block at the beginning
@@ -144,6 +146,7 @@ Blockly.BlockDragger.AUTO_EXTEND_REQUIRE_CTRL_KEY = true;
  * @package
  */
 Blockly.BlockDragger.prototype.dispose = function() {
+  clearTimeout(this.previewSoundTimer_);
   this.stopJelly_();
   this.draggingBlock_ = null;
   this.workspace_ = null;
@@ -228,6 +231,8 @@ Blockly.BlockDragger.prototype.startBlockDrag = function(currentDragDeltaXY) {
 
   if (parentBeforeUnplug) {
     Blockly.BlockAnimations.disconnectUiEffect(this.draggingBlock_);
+  } else {
+    this.workspace_.getAudioManager().play('disconnect', undefined, true);
   }
 
   var toolbox = this.workspace_.getToolbox();
@@ -260,6 +265,17 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   this.autoExtendModifierPressed_ = !!(e && e.ctrlKey);
 
   var previewClosestConnection = this.getClosestPreviewConnection_();
+  var soundPreview = isOutside ? null : previewClosestConnection;
+  if (soundPreview !== this.soundPreviewConnection_) {
+    clearTimeout(this.previewSoundTimer_);
+    this.soundPreviewConnection_ = soundPreview;
+    if (soundPreview) {
+      // Ignore slots the pointer only sweeps across on the way to its target.
+      this.previewSoundTimer_ = setTimeout(() => {
+        this.workspace_.getAudioManager().play('insertion-marker', 0.55, true);
+      }, 32);
+    }
+  }
   this.maybeRegisterPreviewAutoExtendCandidate_(previewClosestConnection);
   this.maybeAutoExtendTailFromGeneralProximity_(previewClosestConnection);
   this.maybeAutoExtendTailFromPreviewConnection_(previewClosestConnection);
@@ -398,6 +414,7 @@ Blockly.BlockDragger.prototype.shouldAllowAutoExtendNow_ = function() {
 Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
   // Make sure internal state is fresh.
   this.dragBlock(e, currentDragDeltaXY);
+  clearTimeout(this.previewSoundTimer_);
   var jelly = this.jelly_;
   this.stopJelly_();
   this.dragIconData_ = [];
@@ -448,6 +465,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
       }
     } else {
       this.draggingBlock_.render();
+      if (!isOutside) this.workspace_.getAudioManager().play('drop', undefined, true);
     }
     var reconcileBlocks = this.getAutoExtendedBlocksForReconcile_();
     this.maybeRetractUnusedAutoTailAfterDrag_();

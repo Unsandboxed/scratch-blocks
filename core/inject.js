@@ -469,6 +469,8 @@ Blockly.inject.loadSounds_ = function(pathToMedia, workspace) {
         pathToMedia + 'disconnect.wav'
       ],
       'disconnect');
+  audioMgr.load([pathToMedia + 'drop.wav'], 'drop');
+  audioMgr.load([pathToMedia + 'insertion-marker.wav'], 'insertion-marker');
 
   // Bind temporary hooks that preload the sounds.
   var soundBinds = [];
@@ -483,7 +485,7 @@ Blockly.inject.loadSounds_ = function(pathToMedia, workspace) {
   // click, not a drag.
   // Android ignores any sound not loaded as a result of a user action.
   soundBinds.push(
-      Blockly.bindEventWithChecks_(document, 'mousemove', null, unbindSounds,
+      Blockly.bindEventWithChecks_(document, 'mousedown', null, unbindSounds,
           /* opt_noCaptureIdentifier */ true));
   soundBinds.push(
       Blockly.bindEventWithChecks_(document, 'touchstart', null, unbindSounds,
