@@ -24,9 +24,7 @@
  * @author fenichel@google.com (Rachel Fenichel)
  */
 
-import goog from '../closure-library/closure/goog/base.js';
 import Blockly from './blockly_namespace.js';
-import '../closure-library/closure/goog/useragent/useragent.js';
 
 /**
  * Class for loading, storing, and playing audio for a workspace.
@@ -50,6 +48,8 @@ Blockly.WorkspaceAudio = function(parentWorkspace) {
    * @const
    */
   this.SOUNDS_ = Object.create(null);
+  this.context_ = null;
+  this.buffers_ = Object.create(null);
 };
 
 /**
@@ -64,6 +64,9 @@ Blockly.WorkspaceAudio.prototype.lastSound_ = null;
  * @package
  */
 Blockly.WorkspaceAudio.prototype.dispose = function() {
+  if (this.context_) this.context_.close();
+  this.context_ = null;
+  this.buffers_ = null;
   this.parentWorkspace_ = null;
   this.SOUNDS_ = null;
 };
@@ -92,6 +95,8 @@ Blockly.WorkspaceAudio.prototype.load = function(filenames, name) {
     var filename = filenames[i];
     var ext = filename.match(/\.(\w+)$/);
     if (ext && audioTest.canPlayType('audio/' + ext[1])) {
+      if (this.SOUNDS_[name] &&
+          this.SOUNDS_[name].getAttribute('src') === filename) return;
       // Found an audio format we can play.
       sound = new window['Audio'](filename);
       break;
@@ -99,6 +104,28 @@ Blockly.WorkspaceAudio.prototype.load = function(filenames, name) {
   }
   if (sound && sound.play) {
     this.SOUNDS_[name] = sound;
+    delete this.buffers_[name];
+    if (window.AudioContext) {
+      try {
+        if (!this.context_) this.context_ = new AudioContext({latencyHint: 'interactive'});
+      } catch (error) {
+        console.warn('Workspace audio using media element playback:', error);
+        return;
+      }
+      const context = this.context_;
+      fetch(sound.src)
+        .then(response => {
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          return response.arrayBuffer();
+        })
+        .then(bytes => context.decodeAudioData(bytes))
+        .then(buffer => {
+          if (this.SOUNDS_ && this.SOUNDS_[name] === sound) this.buffers_[name] = buffer;
+        })
+        .catch(error => {
+          if (this.context_) console.warn('Could not buffer workspace sound ' + name, error);
+        });
+    }
   }
 };
 
@@ -107,28 +134,8 @@ Blockly.WorkspaceAudio.prototype.load = function(filenames, name) {
  * @package
  */
 Blockly.WorkspaceAudio.prototype.preload = function() {
-  for (var name in this.SOUNDS_) {
-    var sound = this.SOUNDS_[name];
-    sound.volume = 0.01;
-    var playPromise = sound.play();
-
-    // Edge does not return a promise, so we need to check.
-    if (playPromise) {
-      // If we don't wait for the play request to complete before calling pause() we will get an exception:
-      // Uncaught (in promise) DOMException: The play() request was interrupted by a call to pause().
-      // See more: https://developers.google.com/web/updates/2017/06/play-request-was-interrupted
-      playPromise.then(sound.pause).catch(function() {
-        // Play without user interaction was prevented.
-      });
-    } else {
-      sound.pause();
-    }
-
-    // iOS can only process one sound at a time.  Trying to load more than one
-    // corrupts the earlier ones.  Just load one and leave the others uncached.
-    if (goog.userAgent.IPAD || goog.userAgent.IPHONE) {
-      break;
-    }
+  if (this.context_ && this.context_.state === 'suspended') {
+    this.context_.resume().catch(error => console.warn('Could not resume workspace audio', error));
   }
 };
 
@@ -153,38 +160,28 @@ Blockly.WorkspaceAudio.prototype.play = function(name, opt_volume,
         now - this.lastSound_ < Blockly.SOUND_LIMIT) {
       return;
     }
-    this.lastSound_ = now;
-    var mySound;
-    var ie9 = goog.userAgent.DOCUMENT_MODE &&
-              goog.userAgent.DOCUMENT_MODE === 9;
-    if (ie9 || goog.userAgent.IPAD || goog.userAgent.ANDROID) {
-      // Creating a new audio node causes lag in IE9, Android and iPad. Android
-      // and IE9 refetch the file from the server, iPad uses a singleton audio
-      // node which must be deleted and recreated for each new audio tag.
-      mySound = sound;
-    } else {
-      mySound = sound.cloneNode();
-    }
-    // Normalize playback state in case the browser reuses altered audio state.
-    mySound.playbackRate = 1;
-    mySound.defaultPlaybackRate = 1;
-    if ('preservesPitch' in mySound) {
-      mySound.preservesPitch = true;
-    }
-    if ('mozPreservesPitch' in mySound) {
-      mySound.mozPreservesPitch = true;
-    }
-    if ('webkitPreservesPitch' in mySound) {
-      mySound.webkitPreservesPitch = true;
+    // A preview or pickup must not swallow the click/delete that follows it.
+    if (!opt_bypassSoundLimit) this.lastSound_ = now;
+    var volume = opt_volume === undefined ? 1 : opt_volume;
+    if (this.buffers_[name] && this.context_.state === 'running') {
+      var source = this.context_.createBufferSource();
+      var gain = this.context_.createGain();
+      source.buffer = this.buffers_[name];
+      gain.gain.value = volume;
+      source.connect(gain);
+      gain.connect(this.context_.destination);
+      source.onended = () => gain.disconnect();
+      source.start();
+      return;
     }
     // Always play from the beginning.
     try {
-      mySound.currentTime = 0;
+      sound.currentTime = 0;
     } catch (e) {
       // Some browsers disallow currentTime updates before metadata is ready.
     }
-    mySound.volume = (opt_volume === undefined ? 1 : opt_volume);
-    mySound.play();
+    sound.volume = volume;
+    sound.play();
   } else if (this.parentWorkspace_) {
     // Maybe a workspace on a lower level knows about this sound.
     this.parentWorkspace_.getAudioManager().play(name, opt_volume,

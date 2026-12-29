@@ -125,6 +125,34 @@ suite('Workflows', () => {
     assert.strictEqual(b.getNextBlock(), c);
   });
 
+  test('drag sounds distinguish a stable snap preview, a quick snap and a free drop', async () => {
+    const cues = [];
+    let markerTime;
+    workspace.getAudioManager().play = name => {
+      cues.push(name);
+      if (name === 'insertion-marker') markerTime = Date.now();
+    };
+    const hat = E2E.makeBlock(workspace, 'event_whenflagclicked', 150, 150);
+    const block = E2E.makeBlock(workspace, 'looks_nextcostume', 150, 360);
+    const target = E2E.pointBelow(hat);
+    E2E.click(block.svgPath_, E2E.grabPointOf(block));
+    assert.deepEqual(cues, []);
+    await E2E.dragBlockTo(block, target.x, target.y, {beforeUp: () => {
+      assert.deepEqual(cues, ['disconnect']);
+      const entered = Date.now();
+      E2E.runTimers();
+      assert.isAtMost(markerTime - entered, 40, 'preview tick closely follows the visible slot');
+      E2E.mouse(document, 'mousemove', target.x, target.y);
+      E2E.runTimers();
+      assert.deepEqual(cues, ['disconnect', 'insertion-marker']);
+    }});
+    assert.deepEqual(cues.splice(0), ['disconnect', 'insertion-marker', 'click']);
+    await E2E.dragBlock(block, 0, 160);
+    assert.deepEqual(cues.splice(0), ['disconnect', 'drop']);
+    await E2E.dragBlockTo(block, target.x, target.y);
+    assert.deepEqual(cues, ['disconnect', 'click']);
+  });
+
   test('drop a reporter in an input, then drag it out to restore the shadow', async () => {
     const move = E2E.makeBlock(workspace, 'motion_movesteps', 150, 150);
     const shadow = move.getInputTargetBlock('STEPS');
