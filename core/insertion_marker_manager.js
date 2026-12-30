@@ -746,12 +746,10 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
 };
 
 const previewDuration = 120;
-const reducedMotion = () => document.documentElement.hasAttribute('data-tw-reduced-motion') ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 Blockly.InsertionMarkerManager.prototype.slideStack_ = function(block, oldTop) {
   this.gapAnimation_?.cancel();
-  if (reducedMotion()) return;
+  if (document.documentElement.hasAttribute('data-tw-no-slide')) return;
   const dy = (oldTop - block.svgPath_.getBoundingClientRect().top) / this.workspace_.scale;
   if (!dy) return;
   // Animate the visual displacement only; Blockly retains the final snap coordinates.
@@ -780,7 +778,7 @@ Blockly.InsertionMarkerManager.prototype.tweenStatementPreview_ = function(end, 
   var from = preview.height;
   preview.notch = notch;
   const start = performance.now();
-  const instant = reducedMotion() || from === end;
+  const instant = document.documentElement.hasAttribute('data-tw-no-wrap') || from === end;
   const step = now => {
     const t = instant ? 1 : Math.min(1, Math.max(0, (now - start) / previewDuration));
     preview.height = from + (end - from) * (1 - Math.pow(1 - t, 3));

@@ -286,8 +286,7 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   }
 
   this.updateCursorDuringBlockDrag_(isOutside);
-  if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_ &&
-      !document.documentElement.hasAttribute('data-tw-reduced-motion')) {
+  if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_) {
     this.updateJelly_(e, currentDragDeltaXY);
   } else {
     this.stopJelly_();
