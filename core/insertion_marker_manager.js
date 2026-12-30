@@ -47,6 +47,7 @@ Blockly.InsertionMarkerManager = function(block) {
    * @private
    */
   this.topBlock_ = block;
+  this.pickupConnection_ = block.previousConnection?.targetConnection;
 
   /**
    * The workspace on which these connections are being dragged.
@@ -270,6 +271,7 @@ Blockly.InsertionMarkerManager.prototype.update = function(dxy, deleteArea) {
     this.maybeShowPreview_(candidate);
     Blockly.Events.enable();
   }
+  this.pickupConnection_ = null;
 };
 
 /**** Begin initialization functions ****/
@@ -737,6 +739,8 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
   this.markerConnection_ = imConn;
   if (input) {
     const target = inserting ? input : imBlock.getInputWithConnection(imConn);
+    // On pickup the marker replaces the very same stack; the mouth was already open.
+    if (inserting && closest === this.pickupConnection_) this.wrapPreview_.height = target.renderHeight;
     this.tweenStatementPreview_(target.renderHeight, !!target.connection.targetBlock().lastConnectionInStack(), false);
   }
 };
