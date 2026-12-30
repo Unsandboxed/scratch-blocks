@@ -125,6 +125,80 @@ suite('Workflows', () => {
     assert.strictEqual(b.getNextBlock(), c);
   });
 
+  async function previewWrap(block, local, target, host, checkOpen, checkClosed) {
+    const grab = E2E.grabPointOf(block);
+    const x = grab.x + (target.x_ - local.x_) * workspace.scale;
+    const y = grab.y + (target.y_ - local.y_) * workspace.scale;
+    const rest = host.height;
+    function finishTween() {
+      let midway;
+      setTimeout(() => { midway = host.height; }, 48);
+      E2E.runTimers();
+      return midway;
+    }
+    let expanded;
+    await E2E.dragBlockTo(block, x, y, {beforeUp: () => {
+      const opening = finishTween();
+      expanded = host.height;
+      assert.isAbove(opening, rest);
+      assert.isBelow(opening, expanded);
+      checkOpen();
+      E2E.mouse(document, 'mousemove', grab.x, grab.y);
+      const closing = finishTween();
+      assert.isAbove(closing, rest);
+      assert.isBelow(closing, expanded);
+      assert.strictEqual(host.height, rest);
+      if (checkClosed) checkClosed();
+      E2E.mouse(document, 'mousemove', x, y);
+    }});
+    assert.strictEqual(host.height, expanded);
+  }
+
+  test('dragged C-block wraps the preview stack before release', async () => {
+    const outer = E2E.makeBlock(workspace, 'control_repeat', 150, 140);
+    const tail = E2E.makeBlock(workspace, 'looks_nextcostume', 150, 260);
+    outer.nextConnection.connect(tail.previousConnection);
+    const inner = E2E.makeBlock(workspace, 'control_forever', 360, 330);
+    const mouth = outer.getInput('SUBSTACK').connection;
+    const originalPath = outer.svgPath_.getAttribute('d');
+    const tailOffset = () => tail.svgPath_.getBoundingClientRect().top -
+      outer.svgPath_.getBoundingClientRect().top;
+    const originalOffset = tailOffset();
+    await previewWrap(outer, mouth, inner.previousConnection, outer, () => {
+      assert.isNull(mouth.targetBlock(), 'hover must not connect the real blocks');
+      const marker = inner.getParent();
+      assert.isTrue(marker.isInsertionMarker());
+      assert.strictEqual(outer.height, marker.height);
+      assert.notEqual(outer.svgPath_.getAttribute('d'), originalPath);
+      assert.isAbove(tailOffset(), originalOffset);
+    }, () => {
+      assert.strictEqual(outer.svgPath_.getAttribute('d'), originalPath);
+      assert.approximately(tailOffset(), originalOffset, 1);
+    });
+    assert.strictEqual(mouth.targetBlock(), inner);
+    assert.strictEqual(outer.getNextBlock(), tail);
+    undo();
+    assert.isNull(mouth.targetBlock());
+  });
+
+  test('stationary C-block tweens around a stack inserted before its contents', async () => {
+    const host = E2E.makeBlock(workspace, 'control_if_else', 360, 170);
+    const mouth = host.getInput('SUBSTACK2').connection;
+    const contents = E2E.makeBlock(workspace, 'looks_nextcostume', 360, 330);
+    mouth.connect(contents.previousConnection);
+    const head = E2E.makeBlock(workspace, 'looks_nextcostume', 150, 140);
+    const tail = E2E.makeBlock(workspace, 'looks_nextcostume', 150, 220);
+    head.nextConnection.connect(tail.previousConnection);
+    E2E.runTimers();
+    E2E.flushEvents();
+    await previewWrap(head, head.previousConnection, mouth, host, () => {
+      assert.isNull(head.getParent());
+    });
+    assert.strictEqual(mouth.targetBlock(), head);
+    assert.strictEqual(tail.getNextBlock(), contents);
+    assert.isNull(host.getInputTargetBlock('SUBSTACK'), 'the other branch stays empty');
+  });
+
   test('drag sounds distinguish a stable snap preview, a quick snap and a free drop', async () => {
     const cues = [];
     let markerTime;
@@ -151,6 +225,21 @@ suite('Workflows', () => {
     assert.deepEqual(cues.splice(0), ['disconnect', 'drop']);
     await E2E.dragBlockTo(block, target.x, target.y);
     assert.deepEqual(cues, ['disconnect', 'click']);
+  });
+
+  test('insertion slides the lower stack without moving the upper block', async () => {
+    const upper = E2E.makeBlock(workspace, 'motion_movesteps', 320, 150);
+    const lower = E2E.makeBlock(workspace, 'looks_nextcostume', 320, 230);
+    upper.nextConnection.connect(lower.previousConnection);
+    const top = upper.svgPath_.getBoundingClientRect().top;
+    const block = E2E.makeBlock(workspace, 'looks_nextcostume', 110, 320);
+    const point = E2E.pointBelow(upper);
+    await E2E.dragBlockTo(block, point.x, point.y, {beforeUp: () => {
+      assert.isTrue(lower.getSvgRoot().getAnimations().some(animation =>
+        animation.effect.getKeyframes().some(frame => frame.translate)));
+      assert.strictEqual(upper.svgPath_.getBoundingClientRect().top, top);
+    }});
+    assert.strictEqual(block.getNextBlock(), lower);
   });
 
   test('drop a reporter in an input, then drag it out to restore the shadow', async () => {

@@ -151,6 +151,8 @@ Blockly.InsertionMarkerManager = function(block) {
  * @package
  */
 Blockly.InsertionMarkerManager.prototype.dispose = function() {
+  this.gapAnimation_?.cancel();
+  this.clearStatementPreview_();
   this.topBlock_ = null;
   this.workspace_ = null;
   this.availableConnections_.length = 0;
@@ -219,10 +221,12 @@ Blockly.InsertionMarkerManager.prototype.wouldConnectBlock = function() {
  * @package
  */
 Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
+  this.clearStatementPreview_();
   if (this.closestConnection_) {
     // Don't fire events for insertion markers.
     Blockly.Events.disable();
     this.hidePreview_();
+    this.gapAnimation_?.cancel();
     Blockly.Events.enable();
     // Connect two blocks together.
     this.localConnection_.connect(this.closestConnection_);
@@ -634,6 +638,8 @@ Blockly.InsertionMarkerManager.prototype.disconnectMarker_ = function() {
   var imBlock = imConn.sourceBlock_;
   var markerNext = imBlock.nextConnection;
   var markerPrev = imBlock.previousConnection;
+  var lower = this.gapBlock_;
+  var oldTop = lower && lower.svgPath_.getBoundingClientRect().top;
 
 
   // The insertion marker is the first block in a stack, either because it
@@ -664,7 +670,17 @@ Blockly.InsertionMarkerManager.prototype.disconnectMarker_ = function() {
   }
 
   this.markerConnection_ = null;
+  imBlock.previewStackExtraHeight_ = 0;
   imBlock.getSvgRoot().setAttribute('visibility', 'hidden');
+  if (lower) {
+    this.slideStack_(lower, oldTop);
+    this.gapBlock_ = null;
+  }
+  var preview = this.wrapPreview_;
+  if (preview) {
+    var remaining = preview.input.connection.targetBlock();
+    this.tweenStatementPreview_(preview.rest, !remaining || !!remaining.lastConnectionInStack(), true);
+  }
 };
 
 /**
@@ -679,12 +695,32 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
   var imBlock = isLastInStack ? this.lastMarker_ : this.firstMarker_;
   var imConn = imBlock.getMatchingConnection(local.sourceBlock_, local);
 
+  const inserting = local === this.topBlock_.previousConnection && closest.type === Blockly.NEXT_STATEMENT;
+  let mouth = inserting ? closest : local;
+  // Inside a stack the receiving C-mouth may be several statements up.
+  while (inserting && mouth && mouth === mouth.sourceBlock_.nextConnection) {
+    mouth = mouth.sourceBlock_.previousConnection?.targetConnection;
+  }
+  const host = mouth?.sourceBlock_;
+  const input = host?.renderStatementPreview && mouth.type === Blockly.NEXT_STATEMENT &&
+      (inserting || (host === this.topBlock_ && !mouth.isConnected())) && host.getInputWithConnection(mouth);
+  if (input && this.wrapPreview_?.input !== input) {
+    this.clearStatementPreview_();
+    this.wrapPreview_ = {block: host, input, dragged: !inserting, rest: input.renderHeight, height: input.renderHeight};
+  }
+  const lower = inserting && closest.targetBlock();
+  const oldTop = lower && lower.svgPath_.getBoundingClientRect().top;
+
   goog.asserts.assert(imConn != this.markerConnection_,
       'Made it to connectMarker_ even though the marker isn\'t changing');
 
   // Render disconnected from everything else so that we have a valid
   // connection location.
   imBlock.render();
+  if ((inserting && input) || lower) {
+    // The marker is a copy of the first block, not of the full dragged stack.
+    imBlock.previewStackExtraHeight_ = Math.max(0, this.topBlock_.getHeightWidth().height - imBlock.height);
+  }
   imBlock.rendered = true;
   imBlock.getSvgRoot().setAttribute('visibility', 'visible');
 
@@ -694,7 +730,64 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
 
   // Connect() also renders the insertion marker.
   imConn.connect(closest);
+  if (lower && imBlock.getNextBlock() === lower) {
+    this.gapBlock_ = lower;
+    this.slideStack_(lower, oldTop);
+  }
   this.markerConnection_ = imConn;
+  if (input) {
+    const target = inserting ? input : imBlock.getInputWithConnection(imConn);
+    this.tweenStatementPreview_(target.renderHeight, !!target.connection.targetBlock().lastConnectionInStack(), false);
+  }
+};
+
+const previewDuration = 120;
+const reducedMotion = () => document.documentElement.hasAttribute('data-tw-reduced-motion') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+Blockly.InsertionMarkerManager.prototype.slideStack_ = function(block, oldTop) {
+  this.gapAnimation_?.cancel();
+  if (reducedMotion()) return;
+  const dy = (oldTop - block.svgPath_.getBoundingClientRect().top) / this.workspace_.scale;
+  if (!dy) return;
+  // Animate the visual displacement only; Blockly retains the final snap coordinates.
+  this.gapAnimation_ = block.getSvgRoot().animate([{translate: `0 ${dy}px`}, {translate: '0 0'}],
+      {duration: previewDuration, easing: 'ease-out'});
+};
+
+Blockly.InsertionMarkerManager.prototype.clearStatementPreview_ = function() {
+  var preview = this.wrapPreview_;
+  if (preview) {
+    cancelAnimationFrame(preview.frame);
+    if (preview.block.workspace) {
+      if (preview.dragged) {
+        preview.block.renderStatementPreview({...preview, height: preview.rest, notch: true});
+      } else {
+        preview.block.render();
+      }
+    }
+    this.wrapPreview_ = null;
+  }
+};
+
+Blockly.InsertionMarkerManager.prototype.tweenStatementPreview_ = function(end, notch, closing) {
+  var preview = this.wrapPreview_;
+  cancelAnimationFrame(preview.frame);
+  var from = preview.height;
+  preview.notch = notch;
+  const start = performance.now();
+  const instant = reducedMotion() || from === end;
+  const step = now => {
+    const t = instant ? 1 : Math.min(1, Math.max(0, (now - start) / previewDuration));
+    preview.height = from + (end - from) * (1 - Math.pow(1 - t, 3));
+    preview.block.renderStatementPreview(preview);
+    if (t < 1) {
+      preview.frame = requestAnimationFrame(step);
+    } else if (closing) {
+      this.wrapPreview_ = null;
+    }
+  };
+  step(start);
 };
 
 /**** End insertion marker display functions ****/

@@ -158,13 +158,19 @@ Blockly.BlockSvg.prototype.getHeightWidth = function() {
 
 // This is set below by "render" reference that till I write documentation.
 Blockly.BlockSvg.prototype.statementInputEdgeWidth_ = null;
+
+Blockly.BlockSvg.prototype.renderStatementPreview = function(preview) {
+  this.render(!preview.dragged, preview);
+};
+
 /**
  * Render the block.
  * Lays out and reflows a block based on its contents and settings.
  * @param {boolean=} opt_bubble If false, just render this block.
  *   If true, also render block's parent, grandparent, etc.  Defaults to true.
+ * @param {Object=} preview Temporary dimensions for a statement input.
  */
-Blockly.BlockSvg.prototype.render = function(opt_bubble) {
+Blockly.BlockSvg.prototype.render = function(opt_bubble, preview) {
   Blockly.Field.startCache();
   this.rendered = true;
 
@@ -199,10 +205,22 @@ Blockly.BlockSvg.prototype.render = function(opt_bubble) {
       -Blockly.BlockSvg.GRID_UNIT : Blockly.BlockSvg.GRID_UNIT;
   }
 
-  var inputRows = this.renderCompute_(cursorX);
+  var inputRows = this.renderCompute_(cursorX, preview);
 
   this.renderDraw_(cursorX, inputRows);
-  this.renderMoveConnections_();
+  if (preview?.dragged) {
+    // Move children visually with the outline. Hit testing still uses the
+    // connections at drag start plus the pointer delta until the drop.
+    this.getConnections_(false).forEach(function(conn) {
+      if (conn.isSuperior() && conn.targetConnection) {
+        var from = conn.offsetInBlock_;
+        var to = conn.targetConnection.offsetInBlock_;
+        conn.targetBlock().translate(from.x - to.x, from.y - to.y);
+      }
+    });
+  } else {
+    this.renderMoveConnections_();
+  }
 
   this.renderClassify_();
 
@@ -358,11 +376,12 @@ Blockly.BlockSvg.prototype.renderFields_ = function(fieldList, cursorX,
 /**
  * Computes the height and widths for each row and field.
  * @param {number} iconWidth Offset of first row due to icons.
+ * @param {Object=} preview Temporary dimensions for a statement input.
  * @return {!Array.<!Array.<!Object>>} 2D array of objects, each containing
  *     position information.
  * @private
  */
-Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
+Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth, preview) {
   var inputList = this.inputList;
   var inputRows = [];
   // Block will be drawn from 0 (left edge) to rightEdge, in px.
@@ -449,6 +468,10 @@ Blockly.BlockSvg.prototype.renderCompute_ = function(iconWidth) {
       }
       input.renderHeight = Math.max(input.renderHeight, paddedHeight);
       input.renderWidth = Math.max(input.renderWidth, paddedWidth);
+      if (preview && preview.input === input) {
+        input.renderHeight = preview.height;
+        row.statementNotchAtBottom = preview.notch;
+      }
     }
     row.height = Math.max(row.height, input.renderHeight);
 
@@ -907,6 +930,10 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
 
   this.renderDrawTop_(steps, inputRows.rightEdge);
   var cursorY = this.renderDrawRight_(steps, inputRows, iconWidth);
+  if (this.previewStackExtraHeight_) {
+    steps.push('v', this.previewStackExtraHeight_);
+    cursorY += this.previewStackExtraHeight_;
+  }
   this.renderDrawBottom_(steps, cursorY);
   this.renderDrawLeft_(steps);
 
