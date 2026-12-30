@@ -198,6 +198,16 @@ Blockly.FieldDropdown.prototype.showEditor_ = function() {
       image.src = content['src'];
       image.alt = content['alt'] || '';
       content = image;
+    } else if (typeof options[i][2] === 'function') {
+      // Resolve preview images only for the open menu; the field stays text-only.
+      var thumbnail = new Image(32, 32);
+      thumbnail.alt = '';
+      thumbnail.loading = 'lazy';
+      thumbnail.src = options[i][2]();
+      var row = document.createElement('span');
+      row.className = 'blocklyDropdownThumbnailRow';
+      row.append(thumbnail, content);
+      content = row;
     }
     var menuItem = new goog.ui.MenuItem(content);
     menuItem.setRightToLeft(this.sourceBlock_.RTL);
