@@ -881,6 +881,11 @@ Blockly.Frame.prototype.onMouseMove_ = function(e) {
     if (Math.hypot(dx, dy) <= Blockly.DRAG_RADIUS) return;
     this.capturedBlocks_ = this.isMinimized_ ? this.minimizedBlocks_ : this.getBlocksInside_();
     this.isOnDragSurface_ = this.moveToDragSurface_();
+    for (const root of this.dragContainerGroup_.children) {
+      root.getAnimations?.().forEach(animation => {
+        if (animation.id === 'blockly-jelly-landing') animation.cancel();
+      });
+    }
     this.setDragVisual_(true);
     this.workspace_.getAudioManager().play('disconnect', 0.45, true);
   }
@@ -889,6 +894,10 @@ Blockly.Frame.prototype.onMouseMove_ = function(e) {
 
   if (this.dragSurface_ && this.isOnDragSurface_) {
     this.dragSurface_.translateSurface(this.dragDeltaX_, this.dragDeltaY_);
+    const mode = Blockly.FeatureFlags.jellyBlocksMode;
+    if (mode === 'subtle' || mode === 'violence') {
+      this.jelly_ = Blockly.BlockDragger.updateJelly_(this.jelly_, this.dragContainerGroup_, e, {x: dx, y: dy});
+    }
   } else {
     this.dragContainerGroup_.setAttribute('transform',
         'translate(' + this.dragDeltaX_ + ',' + this.dragDeltaY_ + ')');
@@ -932,6 +941,8 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
     this.workspace_.trashcan.setOpen_(false);
   }
 
+  const jelly = this.jelly_;
+  const roots = jelly && !droppedInDeleteArea ? Array.from(this.dragContainerGroup_.children) : [];
   this.moveOffDragSurface_();
 
   if (droppedInDeleteArea) {
@@ -959,6 +970,17 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
   }
   this.preDragState_ = null;
 
+  if (roots.length) {
+    // The drag layer used one workspace-space grip. Keep that same grip after
+    // the border, scripts and notes return to their separate translated layers.
+    const grip = new DOMPoint(jelly.anchor.x + this.dragDeltaX_, jelly.anchor.y + this.dragDeltaY_)
+        .matrixTransform(this.workspace_.getCanvas().getScreenCTM());
+    for (const root of roots) {
+      if (getComputedStyle(root).display === 'none') continue;
+      const anchor = grip.matrixTransform(root.getScreenCTM().inverse());
+      Blockly.BlockDragger.landJelly_({...jelly, anchor}, root);
+    }
+  }
   this.dragDeltaX_ = 0;
   this.dragDeltaY_ = 0;
   this.capturedBlocks_ = null;
@@ -1071,6 +1093,11 @@ Blockly.Frame.prototype.moveToDragSurface_ = function() {
  * @private
  */
 Blockly.Frame.prototype.moveOffDragSurface_ = function() {
+  if (this.jelly_) {
+    cancelAnimationFrame(this.jelly_.frame);
+    this.dragContainerGroup_.removeAttribute('transform');
+    this.jelly_ = null;
+  }
   var blockCanvas = this.workspace_.getCanvas();
   if (this.isOnDragSurface_) {
     this.dragSurface_.clearAndHide(blockCanvas);

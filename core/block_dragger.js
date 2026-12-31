@@ -294,7 +294,8 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
 
   this.updateCursorDuringBlockDrag_(isOutside);
   if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_) {
-    this.updateJelly_(e, currentDragDeltaXY);
+    this.jelly_ = Blockly.BlockDragger.updateJelly_(this.jelly_,
+        this.workspace_.getBlockDragSurface().getGroup(), e, currentDragDeltaXY);
   } else {
     this.stopJelly_();
   }
@@ -346,10 +347,8 @@ Blockly.BlockDragger.prototype.previewFrameDrop_ = function(position, closest) {
   target.previewDropBounds(bounds, !closest && edgeDistance < Blockly.DRAG_RADIUS * 2);
 };
 
-Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
-  var state = this.jelly_;
+Blockly.BlockDragger.updateJelly_ = function(state, group, e, delta) {
   if (!state) {
-    var group = this.workspace_.getBlockDragSurface().getGroup();
     var pointer = e.changedTouches ? e.changedTouches[0] : e;
     var matrix = group.getScreenCTM();
     if (!matrix || !pointer || !isFinite(pointer.clientX) || !isFinite(pointer.clientY)) return;
@@ -360,7 +359,7 @@ Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
     var armY = (bounds.y + bounds.height / 2 - anchor.y) * matrix.d;
     if (Math.hypot(armX, armY) < 12) armY += bounds.height * matrix.d / 2;
     var armSquared = Math.max(36 * 36, armX * armX + armY * armY);
-    state = this.jelly_ = {
+    state = {
       group: group, anchor: anchor, lastX: delta.x, lastY: delta.y,
       subtle: Blockly.FeatureFlags.jellyBlocksMode === 'subtle',
       armX: armX / armSquared, armY: armY / armSquared,
@@ -371,11 +370,11 @@ Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
   var dy = delta.y - state.lastY;
   state.lastX = delta.x;
   state.lastY = delta.y;
-  if (!dx && !dy) return;
+  if (!dx && !dy) return state;
   // Move the grip, not the mass. Project its signed lag onto the two strain axes.
   state.x -= dx * state.armX - dy * state.armY;
   state.y -= dx * state.armY + dy * state.armX;
-  if (state.frame) return;
+  if (state.frame) return state;
 
   var lastTime = performance.now();
   function step(time) {
@@ -392,6 +391,7 @@ Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
     state.frame = requestAnimationFrame(step);
   }
   state.frame = requestAnimationFrame(step);
+  return state;
 };
 
 Blockly.BlockDragger.advanceJelly_ = function(s, seconds) {
@@ -421,8 +421,7 @@ Blockly.BlockDragger.jellyMatrix_ = function(state) {
       (1 - d) * anchor.y - y * anchor.x].join(',') + ')';
 };
 
-Blockly.BlockDragger.prototype.landJelly_ = function(state) {
-  var root = this.draggingBlock_.getSvgRoot();
+Blockly.BlockDragger.landJelly_ = function(state, root) {
   if (!root || !root.animate) return;
   if (!state.x && !state.y && !state.vx && !state.vy) state.vx = 1.8;
   // Continue the same spring on the placed block without a JS frame loop after release.
@@ -526,7 +525,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
     this.maybeRetractUnusedAutoTailAfterDrag_();
     this.scheduleAutoExtendedTailShadowReconcile_(reconcileBlocks);
     this.draggingBlock_.scheduleSnapAndBump();
-    if (jelly && !isOutside) this.landJelly_(jelly);
+    if (jelly && !isOutside) Blockly.BlockDragger.landJelly_(jelly, this.draggingBlock_.getSvgRoot());
   }
 
   this.clearAutoExtendDragState_();
