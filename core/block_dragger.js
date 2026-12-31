@@ -367,7 +367,7 @@ Blockly.BlockDragger.prototype.previewFrameDrop_ = function(position, closest) {
   target.previewDropBounds(bounds, !closest && edgeDistance < Blockly.DRAG_RADIUS * 2);
 };
 
-Blockly.BlockDragger.updateJelly_ = function(state, group, e, delta) {
+Blockly.BlockDragger.updateJelly_ = function(state, group, e, delta, pivot) {
   if (!state) {
     var pointer = e.changedTouches ? e.changedTouches[0] : e;
     var matrix = group.getScreenCTM();
@@ -380,7 +380,7 @@ Blockly.BlockDragger.updateJelly_ = function(state, group, e, delta) {
     if (Math.hypot(armX, armY) < 12) armY += bounds.height * matrix.d / 2;
     var armSquared = Math.max(36 * 36, armX * armX + armY * armY);
     state = {
-      group: group, anchor: anchor, lastX: delta.x, lastY: delta.y,
+      group: group, anchor: pivot || anchor, lastX: delta.x, lastY: delta.y,
       subtle: Blockly.FeatureFlags.jellyBlocksMode === 'subtle',
       armX: armX / armSquared, armY: armY / armSquared,
       x: 0, y: 0, vx: 0, vy: 0, frame: 0

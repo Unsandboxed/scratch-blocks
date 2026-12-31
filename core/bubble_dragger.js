@@ -95,6 +95,7 @@ Blockly.BubbleDragger = function(bubble, workspace) {
  * @package
  */
 Blockly.BubbleDragger.prototype.dispose = function() {
+  this.stopJelly_();
   this.draggingBubble_ = null;
   this.workspace_ = null;
   this.dragSurface_ = null;
@@ -113,6 +114,17 @@ Blockly.BubbleDragger.prototype.startBubbleDrag = function() {
   this.draggingBubble_.setAutoLayout(false);
   if (this.dragSurface_) {
     this.moveToDragSurface_();
+    const mode = Blockly.FeatureFlags.jellyBlocksMode;
+    const attached = this.draggingBubble_ instanceof Blockly.ScratchBubble;
+    this.jellyEnabled_ = (attached || this.draggingBubble_.isComment) &&
+        (mode === 'subtle' || mode === 'violence');
+    if (attached) {
+      // Wobble around the connector's end on the header, not the block end of the line.
+      this.jellyPivot_ = {x: 0, y: Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2};
+    }
+    this.draggingBubble_.getSvgRoot().getAnimations?.().forEach(animation => {
+      if (animation.id === 'blockly-jelly-landing') animation.cancel();
+    });
   }
 
   this.draggingBubble_.setDragging && this.draggingBubble_.setDragging(true);
@@ -138,6 +150,10 @@ Blockly.BubbleDragger.prototype.dragBubble = function(e, currentDragDeltaXY) {
   var newLoc = goog.math.Coordinate.sum(this.startXY_, delta);
 
   this.draggingBubble_.moveDuringDrag(this.dragSurface_, newLoc);
+  if (this.jellyEnabled_) {
+    this.jelly_ = Blockly.BlockDragger.updateJelly_(this.jelly_, this.dragSurface_.getGroup(),
+        e, currentDragDeltaXY, this.jellyPivot_);
+  }
 
   if (this.draggingBubble_.isDeletable()) {
     this.deleteArea_ =  this.workspace_.isDeleteArea(e);
@@ -200,6 +216,8 @@ Blockly.BubbleDragger.prototype.endBubbleDrag = function(
     e, currentDragDeltaXY) {
   // Make sure internal state is fresh.
   this.dragBubble(e, currentDragDeltaXY);
+  const jelly = this.jelly_;
+  this.stopJelly_();
 
   var delta = this.pixelsToWorkspaceUnits_(currentDragDeltaXY);
   var newLoc = goog.math.Coordinate.sum(this.startXY_, delta);
@@ -215,6 +233,7 @@ Blockly.BubbleDragger.prototype.endBubbleDrag = function(
     }
 
     this.draggingBubble_.setDragging && this.draggingBubble_.setDragging(false);
+    if (jelly) Blockly.BlockDragger.landJelly_(jelly, this.draggingBubble_.getSvgRoot());
     this.fireMoveEvent_();
   }
   this.workspace_.setResizesEnabled(true);
@@ -225,6 +244,13 @@ Blockly.BubbleDragger.prototype.endBubbleDrag = function(
     this.workspace_.toolbox_.removeStyle(style);
   }
   Blockly.Events.setGroup(false);
+};
+
+Blockly.BubbleDragger.prototype.stopJelly_ = function() {
+  if (!this.jelly_) return;
+  cancelAnimationFrame(this.jelly_.frame);
+  this.jelly_.group.removeAttribute('transform');
+  this.jelly_ = null;
 };
 
 /**
