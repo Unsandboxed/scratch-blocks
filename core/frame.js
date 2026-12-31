@@ -87,6 +87,7 @@ Blockly.Frame = function(workspace, data) {
  * @const
  */
 Blockly.Frame.HEADER_HEIGHT = 32;
+Blockly.Frame.PADDING = 24;
 
 /**
  * Header icon inset from the edge.
@@ -238,7 +239,7 @@ Blockly.Frame.prototype.render = function(restoring) {
   var rightEdge = this.userRight_;
   var bottomEdge = this.userBottom_;
 
-  if (!restoring && !this.isMinimized_ && blocks.length > 0) {
+  if (!restoring && !this.previewBounds_ && !this.isMinimized_ && blocks.length > 0) {
     var contentBounds = this.getContentBounds_(blocks);
     minLeft = Math.min(minLeft, contentBounds.x);
     minTop = Math.min(minTop, contentBounds.y);
@@ -255,15 +256,19 @@ Blockly.Frame.prototype.render = function(restoring) {
   this.userWidth_ = this.userRight_ - this.x;
   this.userHeight_ = this.userBottom_ - this.y;
 
-  // Update DOM elements
-  this.svgGroup_.setAttribute('transform', 'translate(' + this.x + ',' + this.y + ')');
-  this.rect_.setAttribute('width', this.width);
-  this.rect_.setAttribute('height', this.height);
-  this.header_.setAttribute('width', this.width);
+  if (!this.previewBounds_) {
+    if (this.drawnPreview_) this.previewDropBounds(null);
+    else this.drawBounds_(this);
+  }
+};
 
-  this.updateHeaderControls_();
-  
-  this.updateHandlePosition_();
+Blockly.Frame.prototype.drawBounds_ = function(bounds) {
+  this.svgGroup_.setAttribute('transform', 'translate(' + bounds.x + ',' + bounds.y + ')');
+  this.rect_.setAttribute('width', bounds.width);
+  this.rect_.setAttribute('height', bounds.height);
+  this.header_.setAttribute('width', bounds.width);
+  this.updateHeaderControls_(bounds.width);
+  this.updateHandlePosition_(bounds.width, bounds.height);
 };
 
 /**
@@ -281,9 +286,9 @@ Blockly.Frame.prototype.resizeWorkspaceContents_ = function() {
  * Update frame header control positions for the current width/state.
  * @private
  */
-Blockly.Frame.prototype.updateHeaderControls_ = function() {
+Blockly.Frame.prototype.updateHeaderControls_ = function(width = this.width) {
   if (this.deleteButton_) {
-    this.deleteButton_.setAttribute('x', this.width - Blockly.Frame.HEADER_ICON_INSET -
+    this.deleteButton_.setAttribute('x', width - Blockly.Frame.HEADER_ICON_INSET -
         Blockly.Frame.DELETE_ICON_SIZE);
   }
   this.updateMinimizeIcon_();
@@ -367,11 +372,11 @@ Blockly.Frame.prototype.applyColorStyles_ = function(opt_block) {
  * Position the resize handle at the bottom-right corner of the frame.
  * @private
  */
-Blockly.Frame.prototype.updateHandlePosition_ = function() {
+Blockly.Frame.prototype.updateHandlePosition_ = function(width = this.width, height = this.height) {
   var resizeSize = (Blockly.ScratchBubble && Blockly.ScratchBubble.RESIZE_SIZE) || 16;
   var cornerPad = (Blockly.ScratchBubble && Blockly.ScratchBubble.RESIZE_CORNER_PAD) || 4;
-  var hX = this.width - (resizeSize + cornerPad);
-  var hY = this.height - (resizeSize + cornerPad);
+  var hX = width - (resizeSize + cornerPad);
+  var hY = height - (resizeSize + cornerPad);
   this.resizeHandle_.setAttribute('transform', 'translate(' + hX + ',' + hY + ')');
 };
 
@@ -628,11 +633,81 @@ Blockly.Frame.prototype.isPointInside = function(x, y) {
          y <= (this.y + this.height);
 };
 
+Blockly.Frame.dropTargetAt = function(workspace, block, xy) {
+  var owner = workspace.getFrameById(workspace.blockFrameOwnership_[block.id]);
+  if (owner && (owner.isMinimized_ || owner.isPointInside(xy.x, xy.y))) return owner;
+  var target = null;
+  for (var frame of workspace.frames_) {
+    if (!frame.isMinimized_ && !frame.isLocked_ && frame.isPointInside(xy.x, xy.y) &&
+        (!target || frame.width * frame.height <= target.width * target.height)) target = frame;
+  }
+  return target;
+};
+
+Blockly.Frame.prototype.acceptScriptDrop = function(block) {
+  var ownership = this.workspace_.blockFrameOwnership_;
+  var oldOwner = this.workspace_.getFrameById(ownership[block.id]);
+  if (oldOwner && oldOwner !== this) oldOwner.queueWorkspaceRender_(oldOwner.getStateForUndo_());
+  ownership[block.id] = this.id;
+  var old = this.getStateForUndo_();
+  var width = this.width, height = this.height;
+  this.previewBounds_ = null;
+  this.render();
+  if (old.x === this.x && old.y === this.y && width === this.width && height === this.height) return;
+  this.resizeWorkspaceContents_();
+  Blockly.Events.fire(new Blockly.Events.FrameChange(this, 'state', old, this.getStateForUndo_()));
+};
+
+// Only the SVG follows the predicted bounds. Hit testing, ownership and undo
+// keep using the real frame until the drop is committed.
+Blockly.Frame.prototype.previewDropBounds = function(bounds, nearEdge) {
+  if (!bounds && !this.drawnPreview_) return;
+  const x = bounds ? Math.min(this.x, bounds.left - Blockly.Frame.PADDING) : this.x;
+  const y = bounds ? Math.min(this.y, bounds.top - Blockly.Frame.PADDING - Blockly.Frame.HEADER_HEIGHT) : this.y;
+  const right = this.x + this.width, bottom = this.y + this.height;
+  const dest = {x, y, width: (bounds ? Math.max(right, bounds.right + Blockly.Frame.PADDING) : right) - x,
+    height: (bounds ? Math.max(bottom, bounds.bottom + Blockly.Frame.PADDING) : bottom) - y};
+  const now = performance.now();
+  if (!this.previewBounds_ && bounds) this.previewAfter_ = nearEdge ? now + 65 : now;
+  if (!nearEdge) this.previewAfter_ = 0;
+  this.previewBounds_ = bounds ? dest : null;
+  if (this.previewFrame_) return;
+  const visual = this.drawnPreview_ || {x: this.x, y: this.y, width: this.width, height: this.height};
+  this.drawnPreview_ = visual;
+  let last = now;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const tick = time => {
+    if (time < this.previewAfter_) {
+      last = time;
+      this.previewFrame_ = requestAnimationFrame(tick);
+      return;
+    }
+    const target = this.previewBounds_ || this;
+    const t = reducedMotion ? 1 : 1 - Math.exp(-Math.max(0, time - last) / 32);
+    last = time;
+    let done = true;
+    for (const key of Object.keys(visual)) {
+      const diff = target[key] - visual[key];
+      if (Math.abs(diff) < 0.25 || t === 1) visual[key] = target[key];
+      else {
+        visual[key] += diff * t;
+        done = false;
+      }
+    }
+    this.drawBounds_(visual);
+    this.previewFrame_ = done ? null : requestAnimationFrame(tick);
+    if (done && !this.previewBounds_) this.drawnPreview_ = null;
+  };
+  this.previewFrame_ = requestAnimationFrame(tick);
+};
+
 /**
  * Dispose of the frame, removing its SVG elements and change listeners.
  * @public
  */
 Blockly.Frame.prototype.dispose = function() {
+  cancelAnimationFrame(this.previewFrame_);
+  this.previewFrame_ = null;
   this.setDragVisual_(false);
   if (this.onMouseMoveWrapper_) {
     Blockly.unbindEvent_(this.onMouseMoveWrapper_);
@@ -719,6 +794,11 @@ Blockly.Frame.prototype.onMouseDown_ = function(e) {
     return;
   }
   this.workspace_.markFocused();
+  if (this.drawnPreview_) {
+    cancelAnimationFrame(this.previewFrame_);
+    this.previewBounds_ = this.drawnPreview_ = null;
+    this.drawBounds_(this);
+  }
   Blockly.hideChaff();
   this.isDragging_ = true;
   this.preDragState_ = this.getStateForUndo_();
@@ -1418,11 +1498,7 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
         !Blockly.utils.hasClass(block.getSvgRoot(), 'blocklyDragging')) {
       var owner = this.workspace_.getFrameById(ownership[block.id]);
       if (!owner || (!owner.isMinimized_ && !owner.containsScriptHead_(block))) {
-        var target = null;
-        this.workspace_.frames_.forEach(function(frame) {
-          if (!frame.isMinimized_ && !frame.isLocked_ && frame.containsScriptHead_(block) &&
-              (!target || frame.width * frame.height <= target.width * target.height)) target = frame;
-        });
+        var target = Blockly.Frame.dropTargetAt(this.workspace_, block, block.getRelativeToSurfaceXY());
         if (owner) owner.queueWorkspaceRender_(owner.getStateForUndo_());
         if (target) {
           ownership[block.id] = target.id;
@@ -1468,7 +1544,7 @@ Blockly.Frame.prototype.getContentBounds_ = function(blocks) {
   var minY = Infinity;
   var maxX = -Infinity;
   var maxY = -Infinity;
-  var padding = 24;
+  var padding = Blockly.Frame.PADDING;
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
 
   blocks.forEach(function(block) {

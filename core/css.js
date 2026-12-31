@@ -658,6 +658,8 @@ Blockly.Css.CONTENT = [
   '}',
 
   '.blocklyFrameHeader { cursor: grab; }',
+  '.blocklyFrameDropTarget .blocklyFrameBody { stroke-dasharray: none; stroke-width: 2; }',
+  '.blocklyFrameDropTarget .blocklyFrameHeader { fill-opacity: 1; }',
   '.blocklyFrameDragging .blocklyFrameHeader {',
     'cursor: grabbing;',
     'fill-opacity: 1;',

@@ -146,6 +146,7 @@ Blockly.BlockDragger.AUTO_EXTEND_REQUIRE_CTRL_KEY = true;
  * @package
  */
 Blockly.BlockDragger.prototype.dispose = function() {
+  this.setFrameDropTarget_(null);
   clearTimeout(this.previewSoundTimer_);
   this.stopJelly_();
   this.draggingBlock_ = null;
@@ -260,11 +261,17 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   this.draggedConnectionManager_.update(delta, this.deleteArea_, isOutside);
   // Snap the drawing, not the pointer used to find or leave a wrap.
   delta.x = this.draggedConnectionManager_.alignWrapPreviewX(this.startXY_.x + delta.x) - this.startXY_.x;
-  this.draggingBlock_.moveDuringDrag(goog.math.Coordinate.sum(this.startXY_, delta));
+  var position = goog.math.Coordinate.sum(this.startXY_, delta);
+  this.draggingBlock_.moveDuringDrag(position);
   this.dragIcons_(delta);
   this.autoExtendModifierPressed_ = !!(e && e.ctrlKey);
 
   var previewClosestConnection = this.getClosestPreviewConnection_();
+  if (!isOutside && !this.deleteArea_ && this.workspace_.frames_?.length) {
+    this.previewFrameDrop_(position, previewClosestConnection);
+  } else {
+    this.setFrameDropTarget_(null);
+  }
   var soundPreview = isOutside ? null : previewClosestConnection;
   if (soundPreview !== this.soundPreviewConnection_) {
     clearTimeout(this.previewSoundTimer_);
@@ -292,6 +299,51 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
     this.stopJelly_();
   }
   return isOutside;
+};
+
+Blockly.BlockDragger.prototype.setFrameDropTarget_ = function(target) {
+  if (target === this.frameDropTarget_) return;
+  if (this.frameDropTarget_?.svgGroup_) {
+    this.frameDropTarget_.svgGroup_.classList.remove('blocklyFrameDropTarget');
+    this.frameDropTarget_.previewDropBounds(null);
+  }
+  this.frameDropTarget_ = target;
+};
+
+Blockly.BlockDragger.prototype.previewFrameDrop_ = function(position, closest) {
+  const block = this.draggingBlock_;
+  let target, stack;
+  if (closest) {
+    const manager = this.draggedConnectionManager_;
+    const marker = manager.markerConnection_;
+    if (marker) {
+      // Wrapping or inserting above a stack can temporarily make its root a marker.
+      for (let parent = closest.sourceBlock_; parent && !target; parent = parent.getParent()) {
+        target = this.workspace_.getFrameById(this.workspace_.blockFrameOwnership_[parent.id]);
+      }
+      stack = marker.sourceBlock_.getRootBlock();
+      position = {x: this.startXY_.x + marker.x_ - manager.localConnection_.x_,
+        y: this.startXY_.y + marker.y_ - manager.localConnection_.y_};
+    }
+  } else {
+    target = Blockly.Frame.dropTargetAt(this.workspace_, block, position);
+  }
+  this.setFrameDropTarget_(target && !target.isLocked_ && !target.isMinimized_ ? target : null);
+  if (!this.frameDropTarget_) return;
+  target.svgGroup_.classList.toggle('blocklyFrameDropTarget', !closest);
+  const size = block.getHeightWidth();
+  const left = position.x - (block.RTL ? size.width : 0);
+  const bounds = {left, right: left + size.width, top: position.y, bottom: position.y + size.height};
+  if (stack) {
+    const {topLeft, bottomRight} = stack.getBoundingRectangle();
+    bounds.left = Math.min(bounds.left, topLeft.x);
+    bounds.right = Math.max(bounds.right, bottomRight.x);
+    bounds.top = Math.min(bounds.top, topLeft.y);
+    bounds.bottom = Math.max(bounds.bottom, bottomRight.y);
+  }
+  const edgeDistance = Math.min(position.x - target.x, target.x + target.width - position.x,
+      position.y - target.y, target.y + target.height - position.y) * this.workspace_.scale;
+  target.previewDropBounds(bounds, !closest && edgeDistance < Blockly.DRAG_RADIUS * 2);
 };
 
 Blockly.BlockDragger.prototype.updateJelly_ = function(e, delta) {
@@ -415,6 +467,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
   Blockly.Events.setGroup(this.dragEventGroup_);
   // Make sure internal state is fresh.
   this.dragBlock(e, currentDragDeltaXY);
+  var frameTarget = this.frameDropTarget_;
   clearTimeout(this.previewSoundTimer_);
   var jelly = this.jelly_;
   this.stopJelly_();
@@ -468,6 +521,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
       this.draggingBlock_.render();
       if (!isOutside) this.workspace_.getAudioManager().play('drop', undefined, true);
     }
+    if (frameTarget) frameTarget.acceptScriptDrop(this.draggingBlock_.getRootBlock());
     var reconcileBlocks = this.getAutoExtendedBlocksForReconcile_();
     this.maybeRetractUnusedAutoTailAfterDrag_();
     this.scheduleAutoExtendedTailShadowReconcile_(reconcileBlocks);
@@ -476,6 +530,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
   }
 
   this.clearAutoExtendDragState_();
+  this.setFrameDropTarget_(null);
   this.workspace_.setResizesEnabled(true);
 
   var toolbox = this.workspace_.getToolbox();
