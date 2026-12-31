@@ -511,27 +511,16 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
   }
 
   // 1. Get the bounding box of the entire script stack
-  var blocks = topBlock.getDescendants();
-  var topX = Infinity, topY = Infinity;
-  var botX = -Infinity, botY = -Infinity;
+  var bounds = topBlock.getBoundingRectangle();
   var padding = 24;
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
 
-  blocks.forEach(function (block) {
-    var xy = block.getRelativeToSurfaceXY();
-    var size = block.getHeightWidth();
-    topX = Math.min(topX, xy.x);
-    topY = Math.min(topY, xy.y);
-    botX = Math.max(botX, xy.x + size.width);
-    botY = Math.max(botY, xy.y + size.height);
-  });
-
   // 2. Calculate final dimensions with padding
   var data = {
-    x: topX - padding,
-    y: topY - padding - headerHeight,
-    width: (botX - topX) + (padding * 2),
-    height: (botY - topY) + (padding * 2) + headerHeight,
+    x: bounds.topLeft.x - padding,
+    y: bounds.topLeft.y - padding - headerHeight,
+    width: bounds.bottomRight.x - bounds.topLeft.x + padding * 2,
+    height: bounds.bottomRight.y - bounds.topLeft.y + padding * 2 + headerHeight,
     title: "Script Group"
   };
 

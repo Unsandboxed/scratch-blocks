@@ -227,28 +227,30 @@ Blockly.Frame.prototype.createDom = function() {
 
 /**
  * Update the frame's size, position, and color based on its contents and user input.
+ * @param {boolean=} restoring Use recorded bounds during undo, before member moves have replayed.
  * @public
  */
-Blockly.Frame.prototype.render = function() {
-  this.updateColorFromBlocks_();
-
+Blockly.Frame.prototype.render = function(restoring) {
   var blocks = this.getBlocksInside_();
+  this.updateColorFromBlocks_(blocks);
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
   var minLeft = this.x;
   var minTop = this.y;
   var rightEdge = this.userRight_;
   var bottomEdge = this.userBottom_;
 
-  if (!this.isMinimized_ && blocks.length > 0) {
+  if (!restoring && !this.isMinimized_ && blocks.length > 0) {
     var contentBounds = this.getContentBounds_(blocks);
-    minLeft = contentBounds.x;
-    minTop = contentBounds.y;
+    minLeft = Math.min(minLeft, contentBounds.x);
+    minTop = Math.min(minTop, contentBounds.y);
     rightEdge = Math.max(rightEdge, contentBounds.x + contentBounds.width);
     bottomEdge = Math.max(bottomEdge, contentBounds.y + contentBounds.height);
   }
 
   this.x = minLeft;
   this.y = minTop;
+  this.userRight_ = rightEdge;
+  this.userBottom_ = bottomEdge;
   this.width = Math.max(100, rightEdge - this.x);
   this.height = this.isMinimized_ ? headerHeight : Math.max(50, bottomEdge - this.y);
   this.userWidth_ = this.userRight_ - this.x;
@@ -305,7 +307,7 @@ Blockly.Frame.prototype.updateMinimizeIcon_ = function() {
  * Update the frame color based on the first block found within its boundaries.
  * @private
  */
-Blockly.Frame.prototype.updateColorFromBlocks_ = function() {
+Blockly.Frame.prototype.updateColorFromBlocks_ = function(blocks) {
   // Keep the current frame color while minimized. Collapsing shrinks bounds to
   // the header, which can temporarily exclude contained stacks from ownership
   // checks and incorrectly reset color to the default.
@@ -313,7 +315,6 @@ Blockly.Frame.prototype.updateColorFromBlocks_ = function() {
     return;
   }
 
-  var blocks = this.getBlocksInside_();
   var defaultColor = '#4C97FF'; // Scratch Blue
   var newColor = defaultColor;
   var topBlock = null;
@@ -517,6 +518,12 @@ Blockly.Frame.fromXml = function(xmlFrame, workspace) {
   }
   workspace.frames_.push(frame);
 
+  // Older projects store frame rectangles, not membership.
+  workspace.getTopBlocks(false).forEach(function(block) {
+    if (!workspace.blockFrameOwnership_[block.id] && frame.containsScriptHead_(block)) {
+      workspace.blockFrameOwnership_[block.id] = frame.id;
+    }
+  });
   if (info.minimized) {
     frame.toggleMinimize_(null, true);
   } else {
@@ -564,7 +571,7 @@ Blockly.Frame.prototype.applyStateFromUndo_ = function(state) {
   this.userBottom_ = state.userBottom;
   this.userWidth_ = this.userRight_ - this.x;
   this.userHeight_ = this.userBottom_ - this.y;
-  this.render();
+  this.render(true);
 };
 
 /**
@@ -661,11 +668,11 @@ Blockly.Frame.prototype.dispose = function() {
   this.pendingWorkspaceRender_ = false;
   this.pendingWorkspaceRenderOldState_ = null;
 
-  var currentDragNode = (this.dragSurface_ && this.dragSurface_.getCurrentBlock) ?
-      this.dragSurface_.getCurrentBlock() : null;
-  if (currentDragNode && this.dragContainerGroup_ &&
-      currentDragNode === this.dragContainerGroup_) {
-    this.dragSurface_.clearAndHide();
+  if (this.dragContainerGroup_) this.moveOffDragSurface_();
+  if (this.isMinimized_) {
+    this.minimizedBlocks_.forEach(function(block) {
+      if (block.workspace) block.setVisible(true);
+    });
   }
 
   if (this.svgGroup_) {
@@ -733,9 +740,7 @@ Blockly.Frame.prototype.onMouseDown_ = function(e) {
     this.capturedBlocks_ = this.getBlocksInside_();
   }
 
-  if (this.dragSurface_) {
-    this.isOnDragSurface_ = this.moveToDragSurface_();
-  }
+  this.isOnDragSurface_ = this.moveToDragSurface_();
 
   this.onMouseMoveWrapper_ = Blockly.bindEventWithChecks_(document, 'mousemove', this, this.onMouseMove_);
   this.onMouseUpWrapper_ = Blockly.bindEventWithChecks_(document, 'mouseup', this, this.onMouseUp_);
@@ -776,7 +781,8 @@ Blockly.Frame.prototype.onMouseMove_ = function(e) {
   if (this.dragSurface_ && this.isOnDragSurface_) {
     this.dragSurface_.translateSurface(this.dragDeltaX_, this.dragDeltaY_);
   } else {
-    this.moveBy(dx, dy);
+    this.dragContainerGroup_.setAttribute('transform',
+        'translate(' + this.dragDeltaX_ + ',' + this.dragDeltaY_ + ')');
   }
   this.updateDeleteDragState_(e);
 };
@@ -813,9 +819,7 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
     this.workspace_.trashcan.setOpen_(false);
   }
 
-  if (this.dragSurface_ && this.isOnDragSurface_) {
-    this.moveOffDragSurface_(shouldDelete ? null : {x: this.x, y: this.y});
-  }
+  this.moveOffDragSurface_();
 
   if (shouldDelete) {
     this.preDragState_ = null;
@@ -827,18 +831,19 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
   }
 
   if (this.dragDeltaX_ || this.dragDeltaY_) {
-    this.moveBy(this.dragDeltaX_, this.dragDeltaY_);
+    var group = Blockly.Events.getGroup();
+    if (!group) Blockly.Events.setGroup(true);
+    try {
+      this.moveBy(this.dragDeltaX_, this.dragDeltaY_);
+      this.render();
+      this.resizeWorkspaceContents_();
+      Blockly.Events.fire(new Blockly.Events.FrameChange(
+          this, 'state', this.preDragState_, this.getStateForUndo_()));
+    } finally {
+      if (!group) Blockly.Events.setGroup(false);
+    }
   }
-
-  this.render();
-  this.resizeWorkspaceContents_();
-
-  if (this.preDragState_) {
-    var newState = this.getStateForUndo_();
-    Blockly.Events.fire(new Blockly.Events.FrameChange(
-        this, 'state', this.preDragState_, newState));
-    this.preDragState_ = null;
-  }
+  this.preDragState_ = null;
 
   this.dragDeltaX_ = 0;
   this.dragDeltaY_ = 0;
@@ -905,14 +910,6 @@ Blockly.Frame.prototype.setDragVisual_ = function(enable) {
  * @private
  */
 Blockly.Frame.prototype.moveToDragSurface_ = function() {
-  if (!this.dragSurface_ || !this.svgGroup_) {
-    return false;
-  }
-
-  // Drag surface is global; if occupied, fall back to normal dragging.
-  if (this.dragSurface_.getCurrentBlock && this.dragSurface_.getCurrentBlock()) {
-    return false;
-  }
   this.dragContainerGroup_ = /** @type {!SVGGElement} */ (
     Blockly.utils.createSvgElement('g', {'class': 'blocklyFrameDragGroup'}, null));
   this.dragContainerGroup_.setAttribute('opacity', Blockly.Frame.DRAG_GHOST_OPACITY);
@@ -928,6 +925,10 @@ Blockly.Frame.prototype.moveToDragSurface_ = function() {
     }
   }
 
+  if (!this.dragSurface_ || this.dragSurface_.getCurrentBlock()) {
+    this.workspace_.getCanvas().appendChild(this.dragContainerGroup_);
+    return false;
+  }
   this.dragSurface_.translateSurface(0, 0);
   this.dragSurface_.setBlocksAndShow(this.dragContainerGroup_);
   return true;
@@ -935,42 +936,19 @@ Blockly.Frame.prototype.moveToDragSurface_ = function() {
 
 /**
  * Move this frame back from the drag surface to the frame canvas.
- * @param {{x:number,y:number}?} newXY Workspace coordinates to restore to.
- *     If null, remove from drag surface without reparenting.
  * @private
  */
-Blockly.Frame.prototype.moveOffDragSurface_ = function(newXY) {
-  if (!this.dragSurface_) {
-    return;
-  }
-  var current = this.dragSurface_.getCurrentBlock ?
-      this.dragSurface_.getCurrentBlock() : null;
-  if (!current || current !== this.dragContainerGroup_) {
-    this.dragContainerGroup_ = null;
-    this.isOnDragSurface_ = false;
-    return;
-  }
+Blockly.Frame.prototype.moveOffDragSurface_ = function() {
   var blockCanvas = this.workspace_.getCanvas();
-  if (newXY) {
+  if (this.isOnDragSurface_) {
     this.dragSurface_.clearAndHide(blockCanvas);
-
-    // Move frame back to frame canvas and blocks back to block canvas.
-    this.workspace_.svgFrameCanvas_.appendChild(this.svgGroup_);
-    this.svgGroup_.setAttribute('transform',
-        'translate(' + newXY.x + ',' + newXY.y + ')');
-
-    if (this.dragContainerGroup_) {
-      while (this.dragContainerGroup_.firstChild) {
-        blockCanvas.appendChild(this.dragContainerGroup_.firstChild);
-      }
-      goog.dom.removeNode(this.dragContainerGroup_);
-      this.dragContainerGroup_ = null;
-    }
-  } else {
-    // Drop-to-delete path.
-    this.dragSurface_.clearAndHide();
-    this.dragContainerGroup_ = null;
   }
+  this.workspace_.svgFrameCanvas_.appendChild(this.svgGroup_);
+  while (this.dragContainerGroup_.firstChild) {
+    blockCanvas.appendChild(this.dragContainerGroup_.firstChild);
+  }
+  goog.dom.removeNode(this.dragContainerGroup_);
+  this.dragContainerGroup_ = null;
   this.isOnDragSurface_ = false;
 };
 
@@ -1433,16 +1411,33 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
   var wasOwnedByThisFrame = !!(ownership && e.blockId &&
       ownership[e.blockId] === this.id);
 
-  var shouldRender = wasOwnedByThisFrame;
   var block = e.blockId ? this.workspace_.getBlockById(e.blockId) : null;
-  if (block) {
-    var rootBlock = block.getRootBlock ? block.getRootBlock() : block;
-    var ownerId = ownership && ownership[rootBlock.id];
-    shouldRender = shouldRender || ownerId === this.id ||
-        this.blockIntersectsFrame_(rootBlock, 100);
+  if (e.type === Blockly.Events.BLOCK_DELETE) {
+    if (wasOwnedByThisFrame) delete ownership[e.blockId];
+  } else if (block && !block.isInsertionMarker() &&
+      (e.type === Blockly.Events.BLOCK_MOVE || e.type === Blockly.Events.BLOCK_CREATE)) {
+    if (block.getParent()) {
+      if (wasOwnedByThisFrame) delete ownership[block.id];
+    } else if ((wasOwnedByThisFrame || this.containsScriptHead_(block)) &&
+        !Blockly.utils.hasClass(block.getSvgRoot(), 'blocklyDragging')) {
+      var owner = this.workspace_.getFrameById(ownership[block.id]);
+      if (!owner || (!owner.isMinimized_ && !owner.containsScriptHead_(block))) {
+        var target = null;
+        this.workspace_.frames_.forEach(function(frame) {
+          if (!frame.isMinimized_ && !frame.isLocked_ && frame.containsScriptHead_(block) &&
+              (!target || frame.width * frame.height <= target.width * target.height)) target = frame;
+        });
+        if (owner) owner.queueWorkspaceRender_(owner.getStateForUndo_());
+        if (target) {
+          ownership[block.id] = target.id;
+          target.queueWorkspaceRender_(target.getStateForUndo_());
+        } else {
+          delete ownership[block.id];
+        }
+      }
+    }
   }
-
-  if (shouldRender) {
+  if (wasOwnedByThisFrame || (block && ownership[block.getRootBlock().id] === this.id)) {
     this.queueWorkspaceRender_(this.getStateForUndo_());
   }
 
@@ -1456,13 +1451,12 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
  * @private
  */
 Blockly.Frame.prototype.getBlockBounds_ = function(block) {
-  var xy = block.getRelativeToSurfaceXY();
-  var size = block.getHeightWidth();
+  var bounds = block.getBoundingRectangle();
   return {
-    left: xy.x,
-    top: xy.y,
-    right: xy.x + size.width,
-    bottom: xy.y + size.height
+    left: bounds.topLeft.x,
+    top: bounds.topLeft.y,
+    right: bounds.bottomRight.x,
+    bottom: bounds.bottomRight.y
   };
 };
 
@@ -1498,97 +1492,13 @@ Blockly.Frame.prototype.getContentBounds_ = function(blocks) {
 };
 
 /**
- * Check whether a block overlaps the frame bounds.
- * @param {!Blockly.BlockSvg} block The block to test.
- * @param {number=} opt_margin Extra margin around the frame bounds.
- * @return {boolean} True if the block overlaps the frame.
+ * @param {!Blockly.BlockSvg} block The root of a script.
+ * @return {boolean} Whether its starting corner lies inside the frame.
  * @private
  */
-Blockly.Frame.prototype.blockIntersectsFrame_ = function(block, opt_margin) {
-  var margin = opt_margin || 0;
-  var bounds = this.getBlockBounds_(block);
-  return bounds.right >= this.x - margin &&
-      bounds.left <= this.x + this.width + margin &&
-      bounds.bottom >= this.y - margin &&
-      bounds.top <= this.y + this.height + margin;
-};
-
-/**
- * Determine whether this frame is the single owner for a top-level block.
- * If multiple frames overlap the same block, ownership is given to the
- * smallest frame area; ties go to the most recently created frame.
- * @param {!Blockly.BlockSvg} block The block to test.
- * @return {boolean} True if this frame owns the block.
- * @private
- */
-Blockly.Frame.prototype.ownsBlock_ = function(block) {
-  if (!this.workspace_) {
-    return false;
-  }
-
-  // Insertion markers are transient drag previews and must not influence
-  // persistent frame ownership or bounds.
-  if (block && typeof block.isInsertionMarker === 'function' &&
-      block.isInsertionMarker()) {
-    return false;
-  }
-
-  if (!this.workspace_.blockFrameOwnership_) {
-    this.workspace_.blockFrameOwnership_ = Object.create(null);
-  }
-  var ownership = this.workspace_.blockFrameOwnership_;
-  var ownerId = ownership[block.id];
-
-  if (ownerId) {
-    var ownerFrame = null;
-    if (typeof this.workspace_.getFrameById === 'function') {
-      ownerFrame = this.workspace_.getFrameById(ownerId);
-    } else if (this.workspace_.frames_) {
-      for (var fi = 0; fi < this.workspace_.frames_.length; fi++) {
-        if (this.workspace_.frames_[fi].id === ownerId) {
-          ownerFrame = this.workspace_.frames_[fi];
-          break;
-        }
-      }
-    }
-
-    if (ownerFrame && ownerFrame.svgGroup_ && ownerFrame.blockIntersectsFrame_(block, 5)) {
-      // Prefer the frame with the smaller area (tighter fit). If areas are equal,
-      // prefer the more recently created frame (higher index in workspace.frames_ when available).
-      var ownerArea = (ownerFrame.userWidth_ || ownerFrame.width) * (ownerFrame.userHeight_ || ownerFrame.height);
-      var myArea = (this.userWidth_ || this.width) * (this.userHeight_ || this.height);
-      if (ownerArea < myArea) {
-        return ownerId === this.id;
-      } else if (ownerArea === myArea) {
-        if (this.workspace_.frames_) {
-          var ownerIdx = this.workspace_.frames_.indexOf(ownerFrame);
-          var myIdx = this.workspace_.frames_.indexOf(this);
-          if (myIdx > ownerIdx) {
-            // Current frame is more recent -> claim ownership.
-          } else {
-            return ownerId === this.id;
-          }
-        } else {
-          // No frame ordering information; keep existing owner.
-          return ownerId === this.id;
-        }
-      } else {
-        // Current frame is a tighter fit — fall through to claim ownership.
-      }
-    } else {
-      delete ownership[block.id];
-    }
-  }
-
-  if (this.blockIntersectsFrame_(block, 5)) {
-    if (this.isLocked_) {
-      return false;
-    }
-    ownership[block.id] = this.id;
-    return true;
-  }
-
-  return false;
+Blockly.Frame.prototype.containsScriptHead_ = function(block) {
+  var xy = block.getRelativeToSurfaceXY();
+  return this.isPointInside(xy.x, xy.y);
 };
 
 /**
@@ -1611,7 +1521,7 @@ Blockly.Frame.prototype.getBlocksInside_ = function() {
         Blockly.utils.hasClass(block.svgGroup_, 'blocklyDragging')) {
       continue;
     }
-    if (this.ownsBlock_(block)) {
+    if (this.workspace_.blockFrameOwnership_[block.id] === this.id) {
       inside.push(block);
     }
   }

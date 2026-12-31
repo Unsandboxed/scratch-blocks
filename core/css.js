@@ -657,7 +657,7 @@ Blockly.Css.CONTENT = [
     'cursor: inherit;',
   '}',
 
-  '.blocklyHidden {',
+  '.blocklyHidden, .blocklyHidden[data-shapes] * {',
     'visibility: hidden !important;',
     'pointer-events: none !important;',
   '}',
