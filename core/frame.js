@@ -884,7 +884,7 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
   if (e) {
     this.updateDeleteDragState_(e);
   }
-  var shouldDelete = this.wouldDeleteFrame_;
+  var droppedInDeleteArea = this.deleteArea_ != Blockly.DELETE_AREA_NONE;
 
   // Clear drag deletion affordance and trashcan state.
   this.setDeleteStyle_(false);
@@ -896,12 +896,12 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
 
   this.moveOffDragSurface_();
 
-  if (shouldDelete) {
+  if (droppedInDeleteArea) {
     this.preDragState_ = null;
     this.capturedBlocks_ = [];
     this.dragDeltaX_ = 0;
     this.dragDeltaY_ = 0;
-    this.deleteFrame_();
+    this.deleteFrame_(true);
     return;
   }
 
@@ -937,7 +937,7 @@ Blockly.Frame.prototype.updateDeleteDragState_ = function(e) {
     return;
   }
   this.deleteArea_ = this.workspace_.isDeleteArea(e);
-  this.wouldDeleteFrame_ = this.deleteArea_ != Blockly.DELETE_AREA_NONE;
+  this.wouldDeleteFrame_ = !this.isMinimized_ && !this.isLocked_ && this.deleteArea_ != Blockly.DELETE_AREA_NONE;
   this.setDeleteStyle_(this.wouldDeleteFrame_);
 
   if (this.workspace_.trashcan) {
@@ -1130,6 +1130,7 @@ Blockly.Frame.prototype.toggleMinimize_ = function(e, opt_skipEvent) {
 
   this.isMinimized_ = !this.isMinimized_;
   var visible = !this.isMinimized_;
+  this.deleteButton_.style.display = visible ? '' : 'none';
 
   if (this.minimizedBlocks_) {
     this.minimizedBlocks_.forEach(function(block) {
@@ -1338,8 +1339,8 @@ Blockly.Frame.prototype.showContextMenu_ = function(e) {
     },
     {
       text: 'Delete',
-      enabled: !this.isLocked_,
-      callback: this.deleteFrame_.bind(this)
+      enabled: !this.isLocked_ && !this.isMinimized_,
+      callback: this.deleteFrame_.bind(this, false)
     }
   ];
 
@@ -1347,10 +1348,11 @@ Blockly.Frame.prototype.showContextMenu_ = function(e) {
 };
 
 /**
- * Delete this frame and contained blocks as one grouped operation.
+ * @param {boolean} deleteContents Whether to delete the scripts along with the frame.
  * @private
  */
-Blockly.Frame.prototype.deleteFrame_ = function() {
+Blockly.Frame.prototype.deleteFrame_ = function(deleteContents) {
+  if (this.isMinimized_ || this.isLocked_) return;
   var workspace = this.workspace_;
   var existingGroup = Blockly.Events.getGroup();
   if (!existingGroup) {
@@ -1360,10 +1362,10 @@ Blockly.Frame.prototype.deleteFrame_ = function() {
   try {
     Blockly.Events.fire(new Blockly.Events.FrameDelete(this));
 
-    var blocks = this.getBlocksInside_().slice();
-    for (var i = 0, block; block = blocks[i]; i++) {
-      if (block && block.workspace) {
-        block.dispose();
+    if (deleteContents) {
+      var blocks = this.getBlocksInside_();
+      for (var i = 0, block; block = blocks[i]; i++) {
+        if (block.workspace) block.dispose();
       }
     }
 
@@ -1386,10 +1388,7 @@ Blockly.Frame.prototype.deleteFrame_ = function() {
 Blockly.Frame.prototype.onDeleteMouseDown_ = function(e) {
   e.stopPropagation();
   e.preventDefault();
-  if (this.isLocked_) {
-    return;
-  }
-  this.deleteFrame_();
+  this.deleteFrame_(false);
 };
 
 /**
