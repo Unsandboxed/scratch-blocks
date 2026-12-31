@@ -155,13 +155,13 @@ Blockly.InsertionMarkerManager.prototype.dispose = function() {
   this.gapAnimation_?.cancel();
   this.clearStatementPreview_();
   this.topBlock_ = null;
-  this.workspace_ = null;
   this.availableConnections_.length = 0;
   this.closestConnection_ = null;
   this.localConnection_ = null;
 
   Blockly.Events.disable();
   try {
+    if (this.wrapWheel_) this.disconnectMarker_();
     if (this.firstMarker_) {
       this.disconnectBlocksFromMarker_(this.firstMarker_);
       this.firstMarker_.dispose();
@@ -177,6 +177,7 @@ Blockly.InsertionMarkerManager.prototype.dispose = function() {
   }
 
   this.highlightedBlock_ = null;
+  this.workspace_ = null;
 };
 
 /**
@@ -222,6 +223,7 @@ Blockly.InsertionMarkerManager.prototype.wouldConnectBlock = function() {
  * @package
  */
 Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
+  const split = this.wrapSplit_;
   this.clearStatementPreview_();
   if (this.closestConnection_) {
     // Don't fire events for insertion markers.
@@ -231,6 +233,11 @@ Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
     Blockly.Events.enable();
     // Connect two blocks together.
     this.localConnection_.connect(this.closestConnection_);
+    if (split) {
+      const suffix = split.targetConnection;
+      split.disconnect();
+      this.topBlock_.nextConnection.connect(suffix);
+    }
     if (this.topBlock_.rendered) {
       // Trigger a connection animation.
       // Determine which connection is inferior (lower in the source stack).
@@ -638,6 +645,11 @@ Blockly.InsertionMarkerManager.prototype.disconnectMarker_ = function() {
 
   var imConn = this.markerConnection_;
   var imBlock = imConn.sourceBlock_;
+  if (this.wrapWheel_) {
+    this.workspace_.getParentSvg().removeEventListener('wheel', this.wrapWheel_, true);
+    this.wrapWheel_ = null;
+    this.setWrapSplit_(null);
+  }
   var markerNext = imBlock.nextConnection;
   var markerPrev = imBlock.previousConnection;
   var lower = this.gapBlock_;
@@ -742,7 +754,60 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
     // On pickup the marker replaces the very same stack; the mouth was already open.
     if (inserting && closest === this.pickupConnection_) this.wrapPreview_.height = target.renderHeight;
     this.tweenStatementPreview_(target.renderHeight, !!target.connection.targetBlock().lastConnectionInStack(), false);
+    if (!inserting && local === this.topBlock_.getFirstStatementConnection() &&
+        this.topBlock_.nextConnection && !this.topBlock_.nextConnection.isConnected()) {
+      this.enableWrapWheel_(target);
+    }
   }
+};
+
+// Move the excluded suffix below the marker. Restore the original chain before
+// changing the split, leaving the snap point at the top of the mouth untouched.
+Blockly.InsertionMarkerManager.prototype.setWrapSplit_ = function(split) {
+  const below = this.firstMarker_.nextConnection;
+  if (this.wrapSplit_) {
+    const suffix = below.targetConnection;
+    below.disconnect();
+    this.wrapSplit_.connect(suffix);
+  }
+  this.wrapSplit_ = split;
+  if (split) {
+    const suffix = split.targetConnection;
+    split.disconnect();
+    below.connect(suffix);
+  }
+};
+
+Blockly.InsertionMarkerManager.prototype.enableWrapWheel_ = function(input) {
+  const blocks = [];
+  for (let block = input.connection.targetBlock(); block; block = block.getNextBlock()) blocks.push(block);
+  if (blocks.length < 2) return;
+  let count = blocks.length;
+  let accumulated = 0;
+  this.wrapWheel_ = e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (Math.sign(e.deltaY) !== Math.sign(accumulated)) accumulated = 0;
+    accumulated += e.deltaY;
+    if (!e.deltaMode && Math.abs(accumulated) < 32) return;
+    accumulated = 0;
+    const next = Math.max(1, Math.min(blocks.length, count + Math.sign(e.deltaY)));
+    if (next === count) return;
+    const suffix = blocks[next];
+    const split = suffix ? blocks[next - 1].nextConnection : null;
+    if (suffix && (!suffix.isMovable() || split.getShadowDom() ||
+        this.topBlock_.nextConnection.canConnectWithReason_(suffix.previousConnection) !== Blockly.Connection.CAN_CONNECT)) return;
+    Blockly.Events.disable();
+    try {
+      this.setWrapSplit_(split);
+    } finally {
+      Blockly.Events.enable();
+    }
+    count = next;
+    this.tweenStatementPreview_(input.renderHeight, !!blocks[count - 1].nextConnection, false);
+  };
+  this.workspace_.getParentSvg().addEventListener('wheel', this.wrapWheel_, {capture: true, passive: false});
 };
 
 const previewDuration = 120;

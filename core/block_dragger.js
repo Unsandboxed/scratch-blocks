@@ -197,6 +197,7 @@ Blockly.BlockDragger.prototype.startBlockDrag = function(currentDragDeltaXY) {
   if (!Blockly.Events.getGroup()) {
     Blockly.Events.setGroup(true);
   }
+  this.dragEventGroup_ = Blockly.Events.getGroup();
 
   this.workspace_.setResizesEnabled(false);
   var root = this.draggingBlock_.getSvgRoot();
@@ -411,6 +412,8 @@ Blockly.BlockDragger.prototype.shouldAllowAutoExtendNow_ = function() {
  * @package
  */
 Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
+  // Delayed workspace events can change the active group while a preview is held.
+  Blockly.Events.setGroup(this.dragEventGroup_);
   // Make sure internal state is fresh.
   this.dragBlock(e, currentDragDeltaXY);
   clearTimeout(this.previewSoundTimer_);
