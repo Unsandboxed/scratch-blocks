@@ -1592,16 +1592,12 @@ Blockly.Frame.prototype.getContentBounds_ = function(blocks) {
   var padding = Blockly.Frame.PADDING;
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
 
-  function include(element) {
-    const {topLeft, bottomRight} = element.getBoundingRectangle();
+  blocks.forEach(block => {
+    const {topLeft, bottomRight} = block.getBoundingRectangle(true);
     minX = Math.min(minX, topLeft.x);
     minY = Math.min(minY, topLeft.y);
     maxX = Math.max(maxX, bottomRight.x);
     maxY = Math.max(maxY, bottomRight.y);
-  }
-  blocks.forEach(include);
-  this.forEachAttachedComment_(blocks, comment => {
-    if (comment.isVisible()) include(comment);
   });
 
   return {

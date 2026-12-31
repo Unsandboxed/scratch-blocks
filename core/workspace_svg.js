@@ -1761,31 +1761,18 @@ Blockly.WorkspaceSvg.prototype.cleanUp = function(opt_makeSpaceForBlock) {
     }
 
     var topComments = this.getTopComments();
-    var maxWidths = Object.create(null);
-
-    // Include attached comment width when determining column width.
+    // Settle visible notes once, before measuring the footprint that will move.
     for (var i = 0; i < topComments.length; i++) {
       var comment = topComments[i];
-      if (!comment || !comment.block_ || !comment.block_.getRootBlock ||
-          typeof comment.getBoundingRectangle !== 'function') {
+      if (!(comment instanceof Blockly.ScratchBlockComment) || !comment.isVisible() ||
+          frameOwnedByBlockId[comment.block_.getRootBlock().id]) {
         continue;
       }
 
       // Re-run auto positioning so attached comments settle next to their blocks.
-      if (comment.setVisible) {
-        comment.setVisible(false);
-        comment.needsAutoPositioning_ = true;
-        comment.setVisible(true);
-      }
-
-      var root = comment.block_.getRootBlock();
-      if (!root || typeof root.getBoundingRectangle !== 'function') {
-        continue;
-      }
-      var commentBounds = comment.getBoundingRectangle();
-      var rootBounds = root.getBoundingRectangle();
-      var widthWithComment = commentBounds.bottomRight.x - rootBounds.topLeft.x;
-      maxWidths[root.id] = Math.max(widthWithComment, maxWidths[root.id] || 0);
+      comment.setVisible(false);
+      comment.needsAutoPositioning_ = true;
+      comment.setVisible(true);
     }
 
     var TOLERANCE = 256;
@@ -1899,10 +1886,9 @@ Blockly.WorkspaceSvg.prototype.cleanUp = function(opt_makeSpaceForBlock) {
         var isFrame = !!block.isFrame;
         var extraWidth = (block === makeSpaceForBlock) ? 380 : 0;
         var extraHeight = (block === makeSpaceForBlock) ? 480 : 72;
-        var xy = isFrame ? {x: block.x, y: block.y} :
-            block.getRelativeToSurfaceXY();
-        var dx = cursorX - xy.x;
-        var dy = cursorY - xy.y;
+        var bounds = isFrame ? null : block.getBoundingRectangle(true);
+        var dx = cursorX - (isFrame ? block.x : bounds.topLeft.x);
+        var dy = cursorY - (isFrame ? block.y : bounds.topLeft.y);
         if (dx || dy) {
           if (isFrame) {
             var oldFrameState = block.getStateForUndo_ ? block.getStateForUndo_() : null;
@@ -1920,27 +1906,14 @@ Blockly.WorkspaceSvg.prototype.cleanUp = function(opt_makeSpaceForBlock) {
           }
         }
 
-        var heightWidth = isFrame ?
-            {width: block.width, height: block.height} : block.getHeightWidth();
-        cursorY += heightWidth.height + extraHeight;
-
-        var maxWidthWithComments = isFrame ? 0 : (maxWidths[block.id] || 0);
-        maxWidth = Math.max(maxWidth,
-            Math.max(heightWidth.width + extraWidth, maxWidthWithComments));
+        cursorY += (isFrame ? block.height : bounds.bottomRight.y - bounds.topLeft.y) + extraHeight;
+        var width = isFrame ? block.width : bounds.bottomRight.x - bounds.topLeft.x;
+        maxWidth = Math.max(maxWidth, width + extraWidth);
       }
 
       cursorX += maxWidth + 96;
     }
 
-    // Reposition top comments after the blocks have been moved.
-    for (i = 0; i < topComments.length; i++) {
-      comment = topComments[i];
-      if (comment && comment.setVisible) {
-        comment.setVisible(false);
-        comment.needsAutoPositioning_ = true;
-        comment.setVisible(true);
-      }
-    }
   } finally {
     Blockly.Events.setGroup(false);
     this.setResizesEnabled(true);

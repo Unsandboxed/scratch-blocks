@@ -540,10 +540,11 @@ Blockly.BlockSvg.prototype.snapToGrid = function() {
  * Returns the coordinates of a bounding box describing the dimensions of this
  * block and any blocks stacked below it.
  * Coordinate system: workspace coordinates.
+ * @param {boolean=} opt_includeComments Include visible notes attached to this stack.
  * @return {!{topLeft: goog.math.Coordinate, bottomRight: goog.math.Coordinate}}
  *    Object with top left and bottom right coordinates of the bounding box.
  */
-Blockly.BlockSvg.prototype.getBoundingRectangle = function() {
+Blockly.BlockSvg.prototype.getBoundingRectangle = function(opt_includeComments) {
   var blockXY = this.getRelativeToSurfaceXY(this);
   var blockBounds = this.getHeightWidth();
   var topLeft;
@@ -559,6 +560,17 @@ Blockly.BlockSvg.prototype.getBoundingRectangle = function() {
         blockXY.y + blockBounds.height);
   }
 
+  if (opt_includeComments) {
+    this.getDescendants(false).forEach(block => {
+      const comment = block.comment;
+      if (!(comment instanceof Blockly.ScratchBlockComment) || !comment.isVisible()) return;
+      const bounds = comment.getBoundingRectangle();
+      topLeft.x = Math.min(topLeft.x, bounds.topLeft.x);
+      topLeft.y = Math.min(topLeft.y, bounds.topLeft.y);
+      bottomRight.x = Math.max(bottomRight.x, bounds.bottomRight.x);
+      bottomRight.y = Math.max(bottomRight.y, bounds.bottomRight.y);
+    });
+  }
   return {topLeft: topLeft, bottomRight: bottomRight};
 };
 
