@@ -675,6 +675,7 @@ Blockly.Css.CONTENT = [
     '.blocklyFrameBody { transition: stroke-width 120ms ease-out, fill-opacity 120ms ease-out; }',
   '}',
 
+  '.blocklyFrameCommentHidden { display: none !important; }',
   '.blocklyHidden, .blocklyHidden[data-shapes] * {',
     'visibility: hidden !important;',
     'pointer-events: none !important;',

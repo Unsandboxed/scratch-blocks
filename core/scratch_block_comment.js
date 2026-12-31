@@ -143,7 +143,7 @@ Blockly.ScratchBlockComment.prototype.SIZE = 0;
 Blockly.ScratchBlockComment.TEXTAREA_OFFSET = 12;
 
 /**
- * Maximum lable length (actual label length will include
+ * Maximum label length (actual label length will include
  * one additional character, the ellipsis).
  * @private
  */
@@ -297,25 +297,32 @@ Blockly.ScratchBlockComment.prototype.updateColour = function() {
  */
 Blockly.ScratchBlockComment.prototype.autoPosition_ = function() {
   if (!this.needsAutoPositioning_) return;
-  if (this.isMinimized_) {
-    var minimizedOffset = 4 * Blockly.BlockSvg.GRID_UNIT;
-    this.x_ = this.block_.RTL ?
-        this.iconXY_.x - this.getBubbleSize().width - minimizedOffset :
-        this.iconXY_.x + minimizedOffset;
-    this.y_ = this.iconXY_.y - (Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2);
-  } else {
-    // TW: We remove comment overhang entirely. We've found that it tends
-    // to put comments very far away from their target block or even
-    // completely offscreen far too often. Users end up having to move
-    // the comment anyways, so let's do them a favor and not make them
-    // scroll to find the comment.
-    var overhang = 0;
-    var offset = 8 * Blockly.BlockSvg.GRID_UNIT;
-    this.x_ = this.block_.RTL ?
-        this.iconXY_.x - this.width_ - overhang - offset :
-        this.iconXY_.x + overhang + offset;
-    this.y_ = this.iconXY_.y - (Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2);
-  }
+  const offset = (this.isMinimized_ ? 4 : 8) * Blockly.BlockSvg.GRID_UNIT;
+  const size = this.getBubbleSize();
+  const blockXY = this.block_.getRelativeToSurfaceXY();
+  const blockLeft = blockXY.x - (this.block_.RTL ? this.block_.width : 0);
+  const right = blockLeft + this.block_.width + offset;
+  const left = blockLeft - size.width - offset;
+  this.x_ = this.block_.RTL ? left : right;
+  this.y_ = this.iconXY_.y - Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2;
+  // Before the bubble exists, getMetrics() asks this comment for its own bounds.
+  if (!this.bubble_) return;
+  const metrics = this.workspace.getMetrics();
+  if (!metrics) return;
+  const scale = this.workspace.scale;
+  const minX = metrics.viewLeft / scale;
+  const maxX = (metrics.viewLeft + metrics.viewWidth) / scale - size.width;
+  const minY = metrics.viewTop / scale;
+  const maxY = (metrics.viewTop + metrics.viewHeight) / scale - size.height;
+  this.y_ = Math.max(minY, Math.min(this.y_, maxY));
+  const fits = x => x >= minX && x <= maxX;
+  if (fits(this.x_)) return;
+  this.x_ = this.block_.RTL ? right : left;
+  if (fits(this.x_)) return;
+  this.x_ = Math.max(minX, Math.min(blockLeft, maxX));
+  const below = blockXY.y + this.block_.height + offset;
+  const above = blockXY.y - size.height - offset;
+  this.y_ = below - maxY <= Math.max(0, minY - above) ? below : above;
 };
 
 /**
@@ -334,19 +341,13 @@ Blockly.ScratchBlockComment.prototype.setVisible = function(visible) {
     // http://msdn.microsoft.com/en-us/library/hh834675%28v=vs.85%29.aspx
     // Always treat comments in IE as uneditable.
     Blockly.Warning.prototype.setVisible.call(this, visible);
+    if (visible && this.frameHidden_) this.setFrameHidden(true);
     return;
   }
   // Save the bubble stats before the visibility switch.
   var text = this.getText();
   var size = this.getBubbleSize();
   if (visible) {
-    // Auto position this comment, if necessary.
-    if (this.needsAutoPositioning_) {
-      this.autoPosition_();
-      // This comment has been auto-positioned so reset the flag
-      this.needsAutoPositioning_ = false;
-    }
-
     // Create the bubble.
     this.bubble_ = new Blockly.ScratchBubble(
         this, /** @type {!Blockly.WorkspaceSvg} */ (this.block_.workspace),
@@ -358,7 +359,10 @@ Blockly.ScratchBlockComment.prototype.setVisible = function(visible) {
     this.bubble_.registerDeleteEvent(this.dispose.bind(this));
     this.bubble_.registerContextMenuCallback(this.showContextMenu_.bind(this));
     this.updateColour();
+    if (this.frameHidden_) this.setFrameHidden(true);
   } else {
+    // The bubble may have moved with its anchor since the last explicit moveTo.
+    ({x: this.x_, y: this.y_} = this.getXY());
     // Dispose of the bubble.
     this.bubble_.dispose();
     this.bubble_ = null;
@@ -370,8 +374,20 @@ Blockly.ScratchBlockComment.prototype.setVisible = function(visible) {
   this.setText(text);
   this.setBubbleSize(size.width, size.height);
   if (visible) {
+    if (this.needsAutoPositioning_) {
+      this.autoPosition_();
+      this.bubble_.moveTo(this.x_, this.y_);
+      this.needsAutoPositioning_ = false;
+    }
     Blockly.ScratchBlockComment.fireCreateEvent(this);
   }
+};
+
+// Folding a frame shouldn't change a comment's own minimized state.
+Blockly.ScratchBlockComment.prototype.setFrameHidden = function(hidden) {
+  this.frameHidden_ = hidden;
+  this.bubble_?.getSvgRoot().classList.toggle('blocklyFrameCommentHidden', hidden);
+  this.bubble_?.bubbleArrow_.classList.toggle('blocklyFrameCommentHidden', hidden);
 };
 
 /**
@@ -394,17 +410,17 @@ Blockly.ScratchBlockComment.prototype.setMinimized = function(minimize) {
   Blockly.Events.fire(new Blockly.Events.CommentChange(this,
       {minimized: this.isMinimized_}, {minimized: minimize}));
   this.isMinimized_ = minimize;
-  if (minimize) {
-    this.bubble_.setMinimized(true, this.getLabelText());
-    this.setBubbleSize(Blockly.ScratchBlockComment.MINIMIZE_WIDTH,
-        Blockly.ScratchBubble.TOP_BAR_HEIGHT);
-    // Note we are not updating this.width_ or this.height_ here
-    // because we want to keep track of the width/height of the
-    // maximized comment
-  } else {
-    this.bubble_.setMinimized(false);
-    this.setText(this.text_);
-    this.setBubbleSize(this.width_, this.height_);
+  const previousWidth = this.getBubbleSize().width;
+  this.bubble_.setMinimized(minimize, this.getLabelText());
+  if (!minimize) this.setText(this.text_);
+  this.setBubbleSize(this.width_, this.height_);
+  if (this.workspace.RTL) {
+    const xy = this.getXY();
+    const move = new Blockly.Events.CommentMove(this);
+    this.bubble_.moveTo(xy.x + previousWidth - this.getBubbleSize().width, xy.y);
+    move.recordNew();
+    move.recordUndo = false;
+    Blockly.Events.fire(move);
   }
 };
 
@@ -417,7 +433,7 @@ Blockly.ScratchBlockComment.prototype.setMinimized = function(minimize) {
 Blockly.ScratchBlockComment.prototype.setBubbleSize = function(width, height) {
   if (this.bubble_) {
     if (this.isMinimized_) {
-      this.bubble_.setBubbleSize(Blockly.ScratchBlockComment.MINIMIZE_WIDTH,
+      this.bubble_.setBubbleSize(this.bubble_.getLabelWidth(),
           Blockly.ScratchBubble.TOP_BAR_HEIGHT);
     } else {
       this.bubble_.setBubbleSize(width, height);
@@ -458,14 +474,10 @@ Blockly.ScratchBlockComment.prototype.setSize = function(width, height) {
  * @package
  */
 Blockly.ScratchBlockComment.prototype.getLabelText = function() {
-  if (this.text_.length > Blockly.ScratchBlockComment.MAX_LABEL_LENGTH) {
-    if (this.block_.RTL) {
-      return '\u2026' + this.text_.slice(0, Blockly.ScratchBlockComment.MAX_LABEL_LENGTH);
-    }
-    return this.text_.slice(0, Blockly.ScratchBlockComment.MAX_LABEL_LENGTH) + '\u2026';
-  } else {
-    return this.text_;
-  }
+  const chars = Array.from(this.text_.split(/\r?\n/, 1)[0]);
+  const label = chars.slice(0, Blockly.ScratchBlockComment.MAX_LABEL_LENGTH).join('');
+  if (label === this.text_) return label;
+  return this.block_.RTL ? '\u2026' + label : label + '\u2026';
 };
 
 /**
@@ -478,6 +490,10 @@ Blockly.ScratchBlockComment.prototype.setText = function(text) {
     Blockly.Events.fire(new Blockly.Events.CommentChange(
         this, {text: this.text_}, {text: text}));
     this.text_ = text;
+    if (this.bubble_ && this.isMinimized_) {
+      this.bubble_.topBarLabel_.textContent = this.getLabelText();
+      this.setBubbleSize(this.width_, this.height_);
+    }
   }
   if (this.textarea_) {
     this.textarea_.value = text;

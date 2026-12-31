@@ -181,9 +181,12 @@ Blockly.ScratchBubble.RESIZE_OUTER_PAD = 8;
  */
 Blockly.ScratchBubble.prototype.createDom_ = function(content, hasResize, minimized) {
   this.bubbleGroup_ = Blockly.utils.createSvgElement('g', {}, null);
-  this.bubbleArrow_ = Blockly.utils.createSvgElement('line',
-      {'stroke-linecap': 'round'},
-      this.bubbleGroup_);
+  this.bubbleArrow_ = Blockly.utils.createSvgElement('line', {
+    'stroke-linecap': 'round', 'stroke-width': Blockly.ScratchBubble.LINE_THICKNESS,
+    'pointer-events': 'none'
+  }, null);
+  const blockCanvas = this.workspace_.getCanvas();
+  blockCanvas.insertBefore(this.bubbleArrow_, blockCanvas.firstChild);
   this.bubbleBack_ = Blockly.utils.createSvgElement('rect',
       {
         'class': 'blocklyDraggable scratchCommentRect',
@@ -279,6 +282,8 @@ Blockly.ScratchBubble.prototype.createTopBarLabel_ = function() {
   this.topBarLabel_ = Blockly.utils.createSvgElement('text',
       {
         'class': 'scratchCommentText',
+        'pointer-events': 'none',
+        'lengthAdjust': 'spacingAndGlyphs',
         'x': this.width_ / 2,
         'y': (Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2) + Blockly.ScratchBubble.BORDER_WIDTH,
         'text-anchor': 'middle',
@@ -477,10 +482,7 @@ Blockly.ScratchBubble.prototype.setMinimized = function(minimize, labelText) {
     if (this.resizeGroup_) {
       this.resizeGroup_.setAttribute('display', 'none');
     }
-    if (labelText && this.labelText_ != labelText) {
-      // Update label and display
-      this.topBarLabel_.textContent = labelText;
-    }
+    this.topBarLabel_.textContent = labelText;
     Blockly.utils.removeAttribute(this.topBarLabel_, 'display');
   } else {
     this.isMinimized_ = false;
@@ -496,6 +498,16 @@ Blockly.ScratchBubble.prototype.setMinimized = function(minimize, labelText) {
       Blockly.utils.removeAttribute(this.resizeGroup_, 'display');
     }
   }
+};
+
+Blockly.ScratchBubble.prototype.getLabelWidth = function() {
+  const controls = Blockly.ScratchBubble.MINIMIZE_ICON_SIZE + Blockly.ScratchBubble.DELETE_ICON_SIZE + 8;
+  const label = this.topBarLabel_;
+  label.removeAttribute('textLength');
+  const width = Math.ceil(label.getComputedTextLength()) + controls;
+  const max = Blockly.ScratchBlockComment.MINIMIZE_WIDTH;
+  if (width > max) label.setAttribute('textLength', max - controls);
+  return Math.min(width, max);
 };
 
 /**
@@ -610,30 +622,11 @@ Blockly.ScratchBubble.prototype.setBubbleSize = function(width, height) {
  * @private
  */
 Blockly.ScratchBubble.prototype.renderArrow_ = function() {
-  // Find the relative coordinates of the top bar center of the bubble.
-  var relBubbleX = this.width_ / 2;
-  var relBubbleY = Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2;
-  // Find the relative coordinates of the center of the anchor.
-  var relAnchorX = -this.relativeLeft_;
-  var relAnchorY = -this.relativeTop_;
-  if (relBubbleX != relAnchorX || relBubbleY != relAnchorY) {
-    // Compute the angle of the arrow's line.
-    var rise = relAnchorY - relBubbleY;
-    var run = relAnchorX - relBubbleX;
-    if (this.workspace_.RTL) {
-      run *= -1;
-      run -= this.width_;
-    }
-
-    var baseX1 = relBubbleX;
-    var baseY1 = relBubbleY;
-
-    this.bubbleArrow_.setAttribute('x1', baseX1);
-    this.bubbleArrow_.setAttribute('y1', baseY1);
-    this.bubbleArrow_.setAttribute('x2', baseX1 + run);
-    this.bubbleArrow_.setAttribute('y2', baseY1 + rise);
-    this.bubbleArrow_.setAttribute('stroke-width', Blockly.ScratchBubble.LINE_THICKNESS);
-  }
+  const bubbleXY = this.getRelativeToSurfaceXY();
+  this.bubbleArrow_.setAttribute('x1', bubbleXY.x);
+  this.bubbleArrow_.setAttribute('y1', bubbleXY.y + Blockly.ScratchBubble.TOP_BAR_HEIGHT / 2);
+  this.bubbleArrow_.setAttribute('x2', this.anchorXY_.x);
+  this.bubbleArrow_.setAttribute('y2', this.anchorXY_.y);
 };
 
 /**
@@ -689,6 +682,7 @@ Blockly.ScratchBubble.prototype.updatePosition_ = function(x, y) {
  * @package
  */
 Blockly.ScratchBubble.prototype.dispose = function() {
+  this.bubbleArrow_.remove();
   Blockly.ScratchBubble.superClass_.dispose.call(this);
   this.topBarLabel_ = null;
   this.commentTopBar_ = null;

@@ -391,18 +391,36 @@ Blockly.Frame.prototype.updateHandlePosition_ = function(width = this.width, hei
  * @param {number} dy Vertical offset.
  */
 Blockly.Frame.prototype.moveBy = function(dx, dy) {
-  var blocksToMove = this.capturedBlocks_ || this.getBlocksInside_();
+  var blocksToMove = this.capturedBlocks_ ||
+      (this.isMinimized_ ? this.minimizedBlocks_ : this.getBlocksInside_());
   for (var i = 0, block; block = blocksToMove[i]; i++) {
     // Only move top-level blocks; Blockly automatically moves children.
-    if (!block.getParent()) {
+    if (block.workspace && !block.getParent()) {
       block.moveBy(dx, dy);
     }
   }
+  // Live bubbles already follow their icon anchor in moveConnections_.
+  // A closed, explicitly positioned comment has only a stored workspace XY.
+  this.forEachAttachedComment_(blocksToMove, function(comment) {
+    if (!comment.isVisible() && !comment.needsAutoPositioning_) {
+      var xy = comment.getXY();
+      comment.moveTo(xy.x + dx, xy.y + dy);
+    }
+  });
   this.x += dx;
   this.y += dy;
   this.userRight_ += dx;
   this.userBottom_ += dy;
   this.svgGroup_.setAttribute('transform', 'translate(' + this.x + ',' + this.y + ')');
+};
+
+Blockly.Frame.prototype.forEachAttachedComment_ = function(heads, callback) {
+  heads.forEach(function(head) {
+    if (!head.workspace || head.getParent()) return;
+    head.getDescendants(false).forEach(function(block) {
+      if (block.comment instanceof Blockly.ScratchBlockComment) callback(block.comment);
+    });
+  });
 };
 
 /**
@@ -754,6 +772,7 @@ Blockly.Frame.prototype.dispose = function() {
 
   if (this.dragContainerGroup_) this.moveOffDragSurface_();
   if (this.isMinimized_) {
+    this.forEachAttachedComment_(this.minimizedBlocks_, comment => comment.setFrameHidden(false));
     this.minimizedBlocks_.forEach(function(block) {
       if (block.workspace) block.setVisible(true);
     });
@@ -908,7 +927,7 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
 
   if (droppedInDeleteArea) {
     this.preDragState_ = null;
-    this.capturedBlocks_ = [];
+    this.capturedBlocks_ = null;
     this.dragDeltaX_ = 0;
     this.dragDeltaY_ = 0;
     this.deleteFrame_(true);
@@ -933,7 +952,7 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
 
   this.dragDeltaX_ = 0;
   this.dragDeltaY_ = 0;
-  this.capturedBlocks_ = [];
+  this.capturedBlocks_ = null;
   this.isOnDragSurface_ = false;
 };
 
@@ -1011,6 +1030,24 @@ Blockly.Frame.prototype.moveToDragSurface_ = function() {
     }
   }
 
+  // Leave slots so the notes and lines return to their original layers.
+  this.dragBubbleSlots_ = [];
+  const moveToGroup = (root, before = null) => {
+    const slot = document.createComment('frame drag');
+    root.replaceWith(slot);
+    this.dragContainerGroup_.insertBefore(root, before);
+    this.dragBubbleSlots_.push({slot, root});
+  };
+  if (!this.isMinimized_) {
+    this.forEachAttachedComment_(this.capturedBlocks_, comment => {
+      if (!comment.isVisible()) return;
+      const bubble = comment.bubble_;
+      if (bubble instanceof Blockly.ScratchBubble) {
+        moveToGroup(bubble.bubbleArrow_, this.svgGroup_.nextSibling);
+      }
+      moveToGroup(bubble.getSvgRoot());
+    });
+  }
   if (!this.dragSurface_ || this.dragSurface_.getCurrentBlock()) {
     this.workspace_.getCanvas().appendChild(this.dragContainerGroup_);
     return false;
@@ -1030,6 +1067,11 @@ Blockly.Frame.prototype.moveOffDragSurface_ = function() {
     this.dragSurface_.clearAndHide(blockCanvas);
   }
   this.workspace_.svgFrameCanvas_.appendChild(this.svgGroup_);
+  this.dragBubbleSlots_.forEach(({slot, root}) => {
+    if (root.parentNode === this.dragContainerGroup_) slot.replaceWith(root);
+    else slot.remove();
+  });
+  this.dragBubbleSlots_ = null;
   while (this.dragContainerGroup_.firstChild) {
     blockCanvas.appendChild(this.dragContainerGroup_.firstChild);
   }
@@ -1143,9 +1185,10 @@ Blockly.Frame.prototype.toggleMinimize_ = function(e, opt_skipEvent) {
   this.deleteButton_.style.display = visible ? '' : 'none';
 
   if (this.minimizedBlocks_) {
+    this.forEachAttachedComment_(this.minimizedBlocks_, comment => comment.setFrameHidden(!visible));
     this.minimizedBlocks_.forEach(function(block) {
       // Safety check: block might have been deleted while minimized.
-      if (block && typeof block.setVisible === 'function') {
+      if (block.workspace && typeof block.setVisible === 'function') {
         block.setVisible(visible);
       }
     });
