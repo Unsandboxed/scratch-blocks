@@ -116,7 +116,7 @@ Blockly.Events.FrameCreate.prototype.run = function(forward) {
     if (workspace.getFrameById(this.frameId)) {
       return;
     }
-    Blockly.Frame.fromXml(this.xml, /** @type {!Blockly.WorkspaceSvg} */ (workspace));
+    Blockly.Frame.fromXml(this.xml, /** @type {!Blockly.WorkspaceSvg} */ (workspace), this.memberIds);
   } else {
     var frame = this.getFrame_();
     if (frame) {

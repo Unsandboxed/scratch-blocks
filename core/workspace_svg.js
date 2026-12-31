@@ -448,6 +448,9 @@ Blockly.WorkspaceSvg.prototype.createDom = function(opt_backgroundClass) {
     this.svgBackground_ = Blockly.utils.createSvgElement('rect',
         {'height': '100%', 'width': '100%', 'class': opt_backgroundClass},
         this.svgGroup_);
+    if (opt_backgroundClass === 'blocklyMainBackground' && !this.options.readOnly) {
+      this.svgBackground_.addEventListener('pointerdown', e => this.startGroupSelection_(e));
+    }
 
     if (opt_backgroundClass == 'blocklyMainBackground' && this.grid_) {
       this.svgBackground_.style.fill =
@@ -500,18 +503,24 @@ Blockly.WorkspaceSvg.prototype.createDom = function(opt_backgroundClass) {
 };
 
 Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
-  if (!rootBlock) {
-    return null;
-  }
+  return rootBlock && this.createNewFrameAroundStacks_([rootBlock.getRootBlock()]);
+};
 
-  var topBlock = rootBlock.getRootBlock ? rootBlock.getRootBlock() : rootBlock;
+Blockly.WorkspaceSvg.prototype.createNewFrameAroundStacks_ = function(stacks, fromSelection) {
   var ownership = this.blockFrameOwnership_;
-  if (ownership && ownership[topBlock.id]) {
+  if (!stacks.length || stacks.some(block => block.workspace !== this ||
+      block.getParent() || (ownership && ownership[block.id]))) {
     return null;
   }
 
-  // 1. Get the bounding box of the entire script stack
-  var bounds = topBlock.getBoundingRectangle();
+  var bounds = stacks[0].getBoundingRectangle();
+  for (var i = 1; i < stacks.length; i++) {
+    var next = stacks[i].getBoundingRectangle();
+    bounds.topLeft.x = Math.min(bounds.topLeft.x, next.topLeft.x);
+    bounds.topLeft.y = Math.min(bounds.topLeft.y, next.topLeft.y);
+    bounds.bottomRight.x = Math.max(bounds.bottomRight.x, next.bottomRight.x);
+    bounds.bottomRight.y = Math.max(bounds.bottomRight.y, next.bottomRight.y);
+  }
   var padding = 24;
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
 
@@ -534,7 +543,7 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
   if (!this.blockFrameOwnership_) {
     this.blockFrameOwnership_ = Object.create(null);
   }
-  this.blockFrameOwnership_[topBlock.id] = frame.id;
+  stacks.forEach(block => { this.blockFrameOwnership_[block.id] = frame.id; });
 
   // Ensure initial visuals and internal block containment state are current.
   frame.render();
@@ -542,8 +551,83 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
     frame.resizeWorkspaceContents_();
   }
 
-  Blockly.Events.fire(new Blockly.Events.FrameCreate(frame));
+  var event = new Blockly.Events.FrameCreate(frame);
+  if (fromSelection) event.memberIds = stacks.map(block => block.id);
+  Blockly.Events.fire(event);
   return frame;
+};
+
+Blockly.WorkspaceSvg.prototype.startGroupSelection_ = function(e) {
+  if (!e.shiftKey || !e.isPrimary || e.button !== 0 || this.currentGesture_ ||
+      this.cancelGroupSelection_) return;
+  e.preventDefault();
+  Blockly.hideChaff();
+  const background = this.svgBackground_;
+  const canvas = this.getCanvas();
+  const point = event => Blockly.utils.mouseToSvg(event, this.getParentSvg(),
+      canvas.getScreenCTM().inverse());
+  const start = point(e);
+  const box = Blockly.utils.createSvgElement('rect', {
+    x: start.x, y: start.y, width: 0, height: 0, fill: '#4c97ff',
+    'fill-opacity': 0.15, stroke: '#4c97ff', 'stroke-dasharray': '5 3',
+    'pointer-events': 'none'
+  }, canvas);
+  const area = event => {
+    const end = point(event);
+    return {left: Math.min(start.x, end.x), right: Math.max(start.x, end.x),
+      top: Math.min(start.y, end.y), bottom: Math.max(start.y, end.y)};
+  };
+  const enclosedStacks = r => this.getTopBlocks(false).filter(block => {
+    if (this.blockFrameOwnership_?.[block.id] || block.isShadow() || !block.isMovable()) return false;
+    const b = block.getBoundingRectangle();
+    return b.topLeft.x >= r.left && b.bottomRight.x <= r.right &&
+        b.topLeft.y >= r.top && b.bottomRight.y <= r.bottom;
+  });
+  let highlighted = new Set();
+  const move = event => {
+    if (event.pointerId !== e.pointerId) return;
+    const r = area(event);
+    box.setAttribute('x', r.left);
+    box.setAttribute('y', r.top);
+    box.setAttribute('width', r.right - r.left);
+    box.setAttribute('height', r.bottom - r.top);
+    const next = new Set(enclosedStacks(r).map(block => block.getSvgRoot()));
+    for (const root of highlighted) {
+      if (!next.has(root)) root.classList.remove('blocklyGroupCandidate');
+    }
+    for (const root of next) {
+      if (!highlighted.has(root)) root.classList.add('blocklyGroupCandidate');
+    }
+    highlighted = next;
+  };
+  const finish = event => {
+    if (event.pointerId !== e.pointerId) return;
+    const stacks = enclosedStacks(area(event));
+    cancel();
+    this.createNewFrameAroundStacks_(stacks, true);
+  };
+  const escape = event => {
+    if (event.key === 'Escape') cancel();
+  };
+  const lost = event => {
+    if (event.pointerId === e.pointerId) cancel();
+  };
+  const cancel = () => {
+    background.removeEventListener('pointermove', move);
+    background.removeEventListener('pointerup', finish);
+    background.removeEventListener('lostpointercapture', lost);
+    document.removeEventListener('keydown', escape);
+    if (background.hasPointerCapture(e.pointerId)) background.releasePointerCapture(e.pointerId);
+    for (const root of highlighted) root.classList.remove('blocklyGroupCandidate');
+    box.remove();
+    this.cancelGroupSelection_ = null;
+  };
+  this.cancelGroupSelection_ = cancel;
+  background.setPointerCapture(e.pointerId);
+  background.addEventListener('pointermove', move);
+  background.addEventListener('pointerup', finish);
+  background.addEventListener('lostpointercapture', lost);
+  document.addEventListener('keydown', escape);
 };
 
 /**
@@ -551,6 +635,7 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
  * Unlink from all DOM elements to prevent memory leaks.
  */
 Blockly.WorkspaceSvg.prototype.dispose = function() {
+  if (this.cancelGroupSelection_) this.cancelGroupSelection_();
   // Stop rerendering.
   this.rendered = false;
   if (this.currentGesture_) {

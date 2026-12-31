@@ -502,10 +502,11 @@ Blockly.Frame.parseAttributes = function(xml) {
  * Decode an XML frame tag and create a frame on a rendered workspace.
  * @param {!Element} xmlFrame XML frame element.
  * @param {!Blockly.WorkspaceSvg} workspace The workspace.
+ * @param {!Array<string>=} memberIds Scripts selected when redoing a group.
  * @return {?Blockly.Frame} The created frame, or null if not created.
  * @public
  */
-Blockly.Frame.fromXml = function(xmlFrame, workspace) {
+Blockly.Frame.fromXml = function(xmlFrame, workspace, memberIds) {
   if (!workspace.rendered || !workspace.svgFrameCanvas_) {
     return null;
   }
@@ -529,7 +530,8 @@ Blockly.Frame.fromXml = function(xmlFrame, workspace) {
 
   // Older projects store frame rectangles, not membership.
   workspace.getTopBlocks(false).forEach(function(block) {
-    if (!workspace.blockFrameOwnership_[block.id] && frame.containsScriptHead_(block)) {
+    if (!workspace.blockFrameOwnership_[block.id] &&
+        (memberIds ? memberIds.includes(block.id) : frame.containsScriptHead_(block))) {
       workspace.blockFrameOwnership_[block.id] = frame.id;
     }
   });

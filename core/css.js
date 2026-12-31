@@ -394,6 +394,10 @@ Blockly.Css.CONTENT = [
     'display: none;',
   '}',
 
+  '.blocklyGroupCandidate {',
+    'filter: drop-shadow(0 0 1px white) drop-shadow(0 0 3px #4c97ff);',
+  '}',
+
   '.blocklyBranchLip {',
     'fill: transparent;',
     'cursor: ns-resize;',
