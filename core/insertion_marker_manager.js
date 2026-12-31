@@ -120,6 +120,8 @@ Blockly.InsertionMarkerManager = function(block) {
    * @private
    */
   this.markerConnection_ = null;
+  this.wrapX_ = null;
+  this.wrapOffsetX_ = 0;
 
   /**
    * Whether we are currently highlighting the block (shadow or real) that would
@@ -153,6 +155,7 @@ Blockly.InsertionMarkerManager = function(block) {
  */
 Blockly.InsertionMarkerManager.prototype.dispose = function() {
   this.gapAnimation_?.cancel();
+  this.wrapXAnimation_?.cancel();
   this.clearStatementPreview_();
   this.topBlock_ = null;
   this.availableConnections_.length = 0;
@@ -214,6 +217,28 @@ Blockly.InsertionMarkerManager.prototype.wouldDeleteBlock = function() {
  */
 Blockly.InsertionMarkerManager.prototype.wouldConnectBlock = function() {
   return !!this.closestConnection_;
+};
+
+/** Ease the dragged block into or out of horizontal alignment with a wrap marker. */
+Blockly.InsertionMarkerManager.prototype.alignWrapPreviewX = function(pointerX) {
+  const wrapping = this.markerConnection_ && this.wrapPreview_?.dragged &&
+      this.localConnection_ === this.wrapPreview_.input.connection;
+  const x = wrapping ? this.markerConnection_.sourceBlock_.getRelativeToSurfaceXY().x : null;
+  const offset = x === null ? 0 : x - pointerX;
+  if (x !== this.wrapX_) {
+    const root = this.topBlock_.getSvgRoot();
+    // Include any unfinished travel if the pointer reverses mid-tween.
+    const remaining = this.wrapXAnimation_ ? parseFloat(getComputedStyle(root).translate) || 0 : 0;
+    this.wrapXAnimation_?.cancel();
+    const from = this.wrapOffsetX_ + remaining - offset;
+    if (from && !document.documentElement.hasAttribute('data-tw-no-wrap')) {
+      this.wrapXAnimation_ = root.animate([{translate: `${from}px 0`}, {translate: '0 0'}],
+          {duration: previewDuration, easing: 'ease-out'});
+    }
+    this.wrapX_ = x;
+  }
+  this.wrapOffsetX_ = offset;
+  return x ?? pointerX;
 };
 
 /**

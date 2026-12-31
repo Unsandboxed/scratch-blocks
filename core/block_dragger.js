@@ -255,14 +255,13 @@ Blockly.BlockDragger.prototype.startBlockDrag = function(currentDragDeltaXY) {
  */
 Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   var delta = this.pixelsToWorkspaceUnits_(currentDragDeltaXY);
-  var newLoc = goog.math.Coordinate.sum(this.startXY_, delta);
-
-  this.draggingBlock_.moveDuringDrag(newLoc);
-  this.dragIcons_(delta);
-
   this.deleteArea_ = this.workspace_.isDeleteArea(e);
   var isOutside = !this.workspace_.isInsideBlocksArea(e);
   this.draggedConnectionManager_.update(delta, this.deleteArea_, isOutside);
+  // Snap the drawing, not the pointer used to find or leave a wrap.
+  delta.x = this.draggedConnectionManager_.alignWrapPreviewX(this.startXY_.x + delta.x) - this.startXY_.x;
+  this.draggingBlock_.moveDuringDrag(goog.math.Coordinate.sum(this.startXY_, delta));
+  this.dragIcons_(delta);
   this.autoExtendModifierPressed_ = !!(e && e.ctrlKey);
 
   var previewClosestConnection = this.getClosestPreviewConnection_();
