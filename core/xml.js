@@ -29,6 +29,7 @@
  **/
 
 import goog from '../closure-library/closure/goog/base.js';
+import {setAnnotationColour} from './annotation_colour.js';
 import Blockly from './blockly_namespace.js';
 import './block_events.js';
 import './variable_events.js';
@@ -290,6 +291,7 @@ Blockly.Xml.scratchCommentToDom_ = function(block, element) {
     if (typeof block.comment == 'object') {
       commentElement.setAttribute('id', block.comment.id);
       commentElement.setAttribute('pinned', block.comment.isVisible());
+      if (block.comment.customColor) commentElement.setAttribute('customcolor', block.comment.customColor);
       var hw;
       if (block.comment instanceof Blockly.ScratchBlockComment) {
         hw = block.comment.getHeightWidth();
@@ -762,6 +764,9 @@ Blockly.Xml.domToBlockHeadless_ = function(xmlBlock, workspace) {
         // constructor will handle that.
         block.setCommentText(xmlChild.textContent, commentId, bubbleX, bubbleY,
             minimized == 'true');
+        if (block.comment instanceof Blockly.ScratchBlockComment) {
+          setAnnotationColour(block.comment, xmlChild.getAttribute('customcolor'));
+        }
 
         var visible = xmlChild.getAttribute('pinned');
         if (visible && !block.isInFlyout) {

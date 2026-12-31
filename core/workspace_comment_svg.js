@@ -25,6 +25,7 @@
 
 import goog from '../closure-library/closure/goog/base.js';
 import {renderCommentPreview} from './comment_markdown.js';
+import {setAnnotationColour} from './annotation_colour.js';
 import Blockly from './blockly_namespace.js';
 import './comment_events.js';
 import './workspace_comment.js';
@@ -49,7 +50,7 @@ Blockly.WorkspaceCommentSvg = function(workspace, content, height, width, minimi
    * @private
    */
   this.svgGroup_ = Blockly.utils.createSvgElement(
-      'g', {}, null);
+      'g', {'class': 'scratchComment'}, null);
   this.svgGroup_.translate_ = '';
 
   this.svgRect_ = Blockly.utils.createSvgElement(
@@ -569,6 +570,7 @@ Blockly.WorkspaceCommentSvg.fromXml = function(xmlComment, workspace,
 
     var comment = new Blockly.WorkspaceCommentSvg(workspace,
         info.content, info.h, info.w, info.minimized, info.id);
+    setAnnotationColour(comment, xmlComment.getAttribute('customcolor'));
     if (workspace.rendered) {
       comment.initSvg();
       comment.render(false);

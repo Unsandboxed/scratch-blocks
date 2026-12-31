@@ -608,6 +608,7 @@ Blockly.ScratchBlockComment.prototype.showContextMenu_ = function(e) {
  */
 Blockly.ScratchBlockComment.prototype.toXmlWithXY = function() {
   var element = goog.dom.createDom('comment');
+  if (this.customColor) element.setAttribute('customcolor', this.customColor);
   element.setAttribute('id', this.id);
   element.textContent = this.text_;
   element.setAttribute('x', Math.round(

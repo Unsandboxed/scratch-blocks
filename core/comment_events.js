@@ -24,6 +24,7 @@
  */
 
 import goog from '../closure-library/closure/goog/base.js';
+import {setAnnotationColour} from './annotation_colour.js';
 import Blockly from './blockly_namespace.js';
 import './events.js';
 import './events_abstract.js';
@@ -160,7 +161,7 @@ Blockly.Events.CommentChange.prototype.toJson = function() {
  */
 Blockly.Events.CommentChange.prototype.fromJson = function(json) {
   Blockly.Events.CommentChange.superClass_.fromJson.call(this, json);
-  this.newContents_ = json['newValue'];
+  this.newContents_ = json['newContents'];
 };
 
 /**
@@ -182,6 +183,7 @@ Blockly.Events.CommentChange.prototype.run = function(forward) {
     return;
   }
   var contents = forward ? this.newContents_ : this.oldContents_;
+  if ('customColor' in contents) setAnnotationColour(comment, contents.customColor);
 
   if (contents.hasOwnProperty('minimized')) {
     comment.setMinimized(contents.minimized);
@@ -283,6 +285,7 @@ Blockly.Events.CommentCreate.prototype.run = function(forward) {
       var block = workspace.getBlockById(this.blockId);
       if (block) {
         block.setCommentText('', this.commentId, this.xy.x, this.xy.y, this.minimized);
+        setAnnotationColour(block.comment, this.xml.getAttribute('customcolor'));
       }
     } else {
       var xml = goog.dom.createDom('xml');
@@ -367,6 +370,7 @@ Blockly.Events.CommentDelete.prototype.run = function(forward) {
       var block = workspace.getBlockById(this.blockId);
       block.setCommentText(this.text, this.commentId, this.xy.x, this.xy.y, this.minimized);
       block.comment.setSize(this.width, this.height);
+      setAnnotationColour(block.comment, this.xml.getAttribute('customcolor'));
     } else {
       var xml = goog.dom.createDom('xml');
       xml.appendChild(this.xml);

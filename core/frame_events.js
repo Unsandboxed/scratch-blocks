@@ -4,6 +4,7 @@
  */
 
 import goog from '../closure-library/closure/goog/base.js';
+import {setAnnotationColour} from './annotation_colour.js';
 import Blockly from './blockly_namespace.js';
 import './events.js';
 import './events_abstract.js';
@@ -270,6 +271,9 @@ Blockly.Events.FrameChange.prototype.run = function(forward) {
       break;
     case 'color':
       frame.setColorFromUndo_(value);
+      break;
+    case 'customColor':
+      setAnnotationColour(frame, value);
       break;
     default:
       console.warn('Unknown frame change type: ' + this.element);

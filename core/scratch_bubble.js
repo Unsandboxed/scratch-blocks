@@ -24,6 +24,7 @@
  */
 
 import goog from '../closure-library/closure/goog/base.js';
+import {applyAnnotationColour, colourButton, positionColourButton} from './annotation_colour.js';
 import Blockly from './blockly_namespace.js';
 import './touch.js';
 import './workspace.js';
@@ -180,7 +181,7 @@ Blockly.ScratchBubble.RESIZE_OUTER_PAD = 8;
  * @private
  */
 Blockly.ScratchBubble.prototype.createDom_ = function(content, hasResize, minimized) {
-  this.bubbleGroup_ = Blockly.utils.createSvgElement('g', {}, null);
+  this.bubbleGroup_ = Blockly.utils.createSvgElement('g', {'class': 'scratchComment'}, null);
   this.bubbleArrow_ = Blockly.utils.createSvgElement('line', {
     'stroke-linecap': 'round', 'stroke-width': Blockly.ScratchBubble.LINE_THICKNESS,
     'pointer-events': 'none'
@@ -199,6 +200,8 @@ Blockly.ScratchBubble.prototype.createDom_ = function(content, hasResize, minimi
 
   this.labelText_ = content.labelText;
   this.createCommentTopBar_();
+  this.colourButton_ = colourButton(this.comment, this.bubbleGroup_);
+  applyAnnotationColour(this.comment, this.bubbleGroup_);
 
   // Comment Text Editor
   this.commentEditor_ = content.commentEditor;
@@ -580,6 +583,8 @@ Blockly.ScratchBubble.prototype.setBubbleSize = function(width, height) {
   this.bubbleBack_.setAttribute('width', width);
   this.bubbleBack_.setAttribute('height', height);
   this.commentTopBar_.setAttribute('width', width);
+  positionColourButton(this.colourButton_, this.workspace_.RTL ? 36 : width - 50,
+      !this.isMinimized_ && this.comment.block_.isEditable());
   this.commentTopBar_.setAttribute('height', Blockly.ScratchBubble.TOP_BAR_HEIGHT);
   if (this.workspace_.RTL) {
     this.minimizeArrow_.setAttribute('x', width -

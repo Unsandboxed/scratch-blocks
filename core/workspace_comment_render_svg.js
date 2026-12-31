@@ -27,6 +27,7 @@ import goog from '../closure-library/closure/goog/base.js';
 import Blockly from './blockly_namespace.js';
 import './workspace_comment_svg.js';
 import {addCommentPreview, renderCommentPreview} from './comment_markdown.js';
+import {colourButton, positionColourButton} from './annotation_colour.js';
 
 Blockly.WorkspaceCommentSvg.render = Blockly.WorkspaceCommentSvg.render || {};
 
@@ -124,6 +125,7 @@ Blockly.WorkspaceCommentSvg.prototype.render = function() {
   this.svgGroup_.appendChild(this.commentEditor_);
 
   this.createCommentTopBar_();
+  this.colourButton_ = colourButton(this, this.svgGroup_);
 
   // Add the resize icon
   this.addResizeDom_();
@@ -584,6 +586,7 @@ Blockly.WorkspaceCommentSvg.prototype.setSize = function(width, height) {
         {width: this.width_, height: this.height_}));
   }
   this.svgRect_.setAttribute('width', width);
+  positionColourButton(this.colourButton_, this.RTL ? 36 - width : width - 50, !this.isMinimized_);
   this.svgRect_.setAttribute('height', height);
   this.svgHandleTarget_.setAttribute('width', width);
   this.svgHandleTarget_.setAttribute('height', Blockly.WorkspaceCommentSvg.TOP_BAR_HEIGHT);

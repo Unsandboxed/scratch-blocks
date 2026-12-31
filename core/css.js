@@ -754,7 +754,7 @@ Blockly.Css.CONTENT = [
 
 
   '.blocklyCommentTextarea {',
-    'background-color: #fef49c;',
+    'background-color: $colour_commentFill;',
     'border: 0;',
     'outline: 0;',
     'margin: 0;',
@@ -796,11 +796,11 @@ Blockly.Css.CONTENT = [
   '}',
 
   '.scratchCommentRect {',
-    'fill: #fef49c;',
+    'fill: $colour_commentFill;',
   '}',
 
   '.scratchWorkspaceCommentBorder {',
-    'stroke: #bcA903;',
+    'stroke: $colour_commentBorder;',
     'stroke-width: 1px;',
   '}',
 
@@ -809,8 +809,22 @@ Blockly.Css.CONTENT = [
     'fill-opacity: 0.1',
   '}',
 
+  '.blocklyCustomColour > .blocklyFrameBody { stroke: var(--annotation-fill); }',
+  '.blocklyCustomColour > .scratchCommentRect, .blocklyCustomColour > .blocklyFrameBody,',
+  '.blocklyCustomColour > .blocklyFrameHeader { fill: var(--annotation-fill) !important; }',
+  '.blocklyCustomColour .scratchCommentBody { background: var(--annotation-fill) !important; }',
+  '.blocklyCustomColour .scratchCommentTextarea { background: transparent !important; }',
+  '.blocklyFrame > image, .scratchComment > image { filter: var(--annotation-icons, $colour_commentIconFilter); }',
+  '.blocklyFrame > .blocklyFrameText { fill: var(--annotation-ink); }',
+  '.blocklyFrame > .blocklyFrameHeader { fill-opacity: 1; }',
+  '.blocklyCustomColour .scratchCommentText, .blocklyCustomColour > .blocklyFrameText {',
+    'color: var(--annotation-ink) !important; fill: var(--annotation-ink) !important;',
+  '}',
+  '.blocklyCustomColour .scratchCommentTextarea::placeholder { color: var(--annotation-ink); opacity: .7; }',
+
   '.scratchCommentText {',
-    'color: black;',
+    'color: $colour_commentInk;',
+    'fill: $colour_commentInk;',
     'font-family: "Helvetica Neue", Helvetica, sans-serif;',
     'font-size: 12pt;',
     'font-weight: 400;',
@@ -825,7 +839,8 @@ Blockly.Css.CONTENT = [
   '}',
 
   '.scratchCommentTextarea::placeholder {',
-    'color: rgba(0,0,0,0.5);',
+    'color: $colour_commentInk;',
+    'opacity: .7;',
     'font-style: italic;',
   '}',
 

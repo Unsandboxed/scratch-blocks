@@ -110,6 +110,7 @@ Blockly.FieldColourSlider.prototype.setValue = function(colour) {
         this.sourceBlock_, 'field', this.name, this.colour_, colour));
   }
   this.colour_ = colour;
+  if (this.onColourChange_) this.onColourChange_(colour);
   if (this.sourceBlock_) {
     // Set the colours to this value.
     // The renderer expects to be able to use the secondary colour as the fill for a shadow.
@@ -288,6 +289,10 @@ Blockly.FieldColourSlider.prototype.activateEyedropperInternal_ = function() {
  * @private
  */
 Blockly.FieldColourSlider.prototype.showEditor_ = function() {
+  this.openPicker_();
+};
+
+Blockly.FieldColourSlider.prototype.openPicker_ = function(anchor, workspace, onColour) {
   Blockly.DropDownDiv.hideWithoutAnimation();
   Blockly.DropDownDiv.clearContent();
   var div = Blockly.DropDownDiv.getContentDiv();
@@ -339,7 +344,7 @@ Blockly.FieldColourSlider.prototype.showEditor_ = function() {
     image.src = Blockly.mainWorkspace.options.pathToMedia + Blockly.FieldColourSlider.EYEDROPPER_PATH;
     button.appendChild(image);
     div.appendChild(button);
-    Blockly.FieldColourSlider.eyedropperEventData_ =
+    this.eyedropperEventData_ =
         Blockly.bindEventWithChecks_(button, 'click', this,
             this.activateEyedropperInternal_);
   }
@@ -350,40 +355,49 @@ Blockly.FieldColourSlider.prototype.showEditor_ = function() {
       this.sourceBlock_.parentBlock_) {
     categorySource = this.sourceBlock_.parentBlock_;
   }
-  Blockly.DropDownDiv.setCategory(categorySource.getCategory());
-  Blockly.DropDownDiv.showPositionedByBlock(this, this.sourceBlock_);
+  Blockly.DropDownDiv.setCategory(categorySource ? categorySource.getCategory() : '');
+  if (anchor) {
+    const rect = anchor.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    Blockly.DropDownDiv.setBoundsElement(workspace.getParentSvg().parentNode);
+    Blockly.DropDownDiv.show(this, x, rect.bottom, x, rect.top, () => this.releasePicker_());
+  } else {
+    Blockly.DropDownDiv.showPositionedByBlock(this, this.sourceBlock_);
+  }
 
   // Set value updates the slider positions
   // Do this before attaching callbacks to avoid extra events from initial set
   this.setValue(this.getValue());
+  this.onColourChange_ = onColour;
 
   // Enable callbacks for the sliders
   this.sliderCallbacksEnabled_ = true;
 
-  Blockly.FieldColourSlider.hueChangeEventKey_ = goog.events.listen(this.hueSlider_,
+  this.hueChangeEventKey_ = goog.events.listen(this.hueSlider_,
       goog.ui.Component.EventType.CHANGE,
       this.sliderCallbackFactory_('hue'));
-  Blockly.FieldColourSlider.saturationChangeEventKey_ = goog.events.listen(this.saturationSlider_,
+  this.saturationChangeEventKey_ = goog.events.listen(this.saturationSlider_,
       goog.ui.Component.EventType.CHANGE,
       this.sliderCallbackFactory_('saturation'));
-  Blockly.FieldColourSlider.brightnessChangeEventKey_ = goog.events.listen(this.brightnessSlider_,
+  this.brightnessChangeEventKey_ = goog.events.listen(this.brightnessSlider_,
       goog.ui.Component.EventType.CHANGE,
       this.sliderCallbackFactory_('brightness'));
 };
 
+Blockly.FieldColourSlider.prototype.releasePicker_ = function() {
+  for (const channel of ['hue', 'saturation', 'brightness']) {
+    if (this[channel + 'ChangeEventKey_']) goog.events.unlistenByKey(this[channel + 'ChangeEventKey_']);
+    this[channel + 'Slider_']?.dispose();
+    this[channel + 'Slider_'] = null;
+  }
+  if (this.eyedropperEventData_) {
+    Blockly.unbindEvent_(this.eyedropperEventData_);
+    this.eyedropperEventData_ = null;
+  }
+};
+
 Blockly.FieldColourSlider.prototype.dispose = function() {
-  if (Blockly.FieldColourSlider.hueChangeEventKey_) {
-    goog.events.unlistenByKey(Blockly.FieldColourSlider.hueChangeEventKey_);
-  }
-  if (Blockly.FieldColourSlider.saturationChangeEventKey_) {
-    goog.events.unlistenByKey(Blockly.FieldColourSlider.saturationChangeEventKey_);
-  }
-  if (Blockly.FieldColourSlider.brightnessChangeEventKey_) {
-    goog.events.unlistenByKey(Blockly.FieldColourSlider.brightnessChangeEventKey_);
-  }
-  if (Blockly.FieldColourSlider.eyedropperEventData_) {
-    Blockly.unbindEvent_(Blockly.FieldColourSlider.eyedropperEventData_);
-  }
+  this.releasePicker_();
   Blockly.Events.setGroup(false);
   Blockly.FieldColourSlider.superClass_.dispose.call(this);
 };

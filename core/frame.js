@@ -8,6 +8,7 @@ import Blockly from './blockly_namespace.js';
 import './contextmenu.js';
 import './events.js';
 import './utils.js';
+import {applyAnnotationColour, colourButton, positionColourButton} from './annotation_colour.js';
 import '../closure-library/closure/goog/dom/dom.js';
 
 /**
@@ -39,12 +40,14 @@ Blockly.Frame = function(workspace, data) {
   this.isLocked_ = !!data.locked;
 
   this.title = data.title || "New Group";
-  this.color = data.color || "#4C97FF";
+  this.color = data.color || Blockly.Colours.motion.primary;
+  this.customColor = data.customColor || null;
 
   /** @type {SVGElement} */
   this.svgGroup_ = null;
 
   this.createDom();
+  this.applyColorStyles_();
   
   this.changeWrapper_ = this.onWorkspaceChange_.bind(this);
   this.workspace_.addChangeListener(this.changeWrapper_);
@@ -210,6 +213,7 @@ Blockly.Frame.prototype.createDom = function() {
   this.deleteButton_.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href',
       this.workspace_.options.pathToMedia + 'delete-x.svg');
   Blockly.bindEventWithChecks_(this.deleteButton_, 'mousedown', this, this.onDeleteMouseDown_);
+  this.colourButton_ = colourButton(this, this.svgGroup_);
 
   this.text_ = Blockly.utils.createSvgElement('text', {
     'class': 'blocklyText blocklyFrameText',
@@ -292,6 +296,8 @@ Blockly.Frame.prototype.resizeWorkspaceContents_ = function() {
  * @private
  */
 Blockly.Frame.prototype.updateHeaderControls_ = function(width = this.width) {
+  positionColourButton(this.colourButton_, width - Blockly.Frame.DELETE_ICON_SIZE - 18,
+      !this.isMinimized_ && !this.isLocked_);
   if (this.deleteButton_) {
     this.deleteButton_.setAttribute('x', width - Blockly.Frame.HEADER_ICON_INSET -
         Blockly.Frame.DELETE_ICON_SIZE);
@@ -324,7 +330,7 @@ Blockly.Frame.prototype.updateColorFromBlocks_ = function(blocks) {
     return;
   }
 
-  var defaultColor = '#4C97FF'; // Scratch Blue
+  var defaultColor = Blockly.Colours.motion.primary;
   var newColor = defaultColor;
   var topBlock = null;
 
@@ -359,10 +365,11 @@ Blockly.Frame.prototype.applyColorStyles_ = function(opt_block) {
   // Update the main body fill and header
   this.rect_.setAttribute('fill', this.color);
   this.header_.setAttribute('fill', this.color);
+  applyAnnotationColour(this, this.svgGroup_);
 
 
   // Prefer tertiary for outline contrast, then secondary, then base color.
-  var outlineColor = this.color;
+  var outlineColor = this.color === Blockly.Colours.motion.primary ? Blockly.Colours.motion.tertiary : this.color;
   if (opt_block) {
     if (typeof opt_block.getColourTertiary === 'function') {
       outlineColor = opt_block.getColourTertiary();
@@ -467,7 +474,8 @@ Blockly.Frame.prototype.toXml = function(opt_noId) {
     element.setAttribute('id', this.id);
   }
   element.setAttribute('title', this.title || '');
-  element.setAttribute('color', this.color || '#4C97FF');
+  element.setAttribute('color', this.color || Blockly.Colours.motion.primary);
+  if (this.customColor) element.setAttribute('customcolor', this.customColor);
   if (this.isMinimized_) {
     element.setAttribute('minimized', true);
   }
@@ -510,7 +518,7 @@ Blockly.Frame.parseAttributes = function(xml) {
     width: isNaN(w) ? 200 : w,
     height: isNaN(h) ? 150 : h,
     title: xml.getAttribute('title') || 'New Group',
-    color: xml.getAttribute('color') || '#4C97FF',
+    color: xml.getAttribute('color') || Blockly.Colours.motion.primary,
     minimized: xml.getAttribute('minimized') === 'true',
     locked: xml.getAttribute('locked') === 'true'
   };
@@ -539,6 +547,7 @@ Blockly.Frame.fromXml = function(xmlFrame, workspace, memberIds) {
     height: info.height,
     title: info.title,
     color: info.color,
+    customColor: xmlFrame.getAttribute('customcolor'),
     locked: info.locked
   });
   if (!workspace.frames_) {
@@ -644,7 +653,7 @@ Blockly.Frame.prototype.setLockedFromUndo_ = function(locked) {
  * @private
  */
 Blockly.Frame.prototype.setColorFromUndo_ = function(color) {
-  this.color = color || '#4C97FF';
+  this.color = color || Blockly.Colours.motion.primary;
   this.applyColorStyles_();
 };
 

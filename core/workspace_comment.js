@@ -321,6 +321,7 @@ Blockly.WorkspaceComment.prototype.getLabelText = function() {
  */
 Blockly.WorkspaceComment.prototype.toXml = function(opt_noId) {
   var commentElement = goog.dom.createDom('comment');
+  if (this.customColor) commentElement.setAttribute('customcolor', this.customColor);
   if (!opt_noId) {
     commentElement.setAttribute('id', this.id);
   }
@@ -364,6 +365,7 @@ Blockly.WorkspaceComment.fromXml = function(xmlComment, workspace) {
 
   var comment = new Blockly.WorkspaceComment(
       workspace, info.content, info.h, info.w, info.minimized, info.id);
+  comment.customColor = xmlComment.getAttribute('customcolor');
 
   if (!isNaN(info.x) && !isNaN(info.y)) {
     comment.moveBy(info.x, info.y);
