@@ -149,8 +149,7 @@ Blockly.Frame.prototype.createDom = function() {
     'height': Blockly.Frame.HEADER_HEIGHT,
     'fill': this.color,
     'fill-opacity': 0.8,
-    'rx': 4, 'ry': 4,
-    'style': 'cursor: move;'
+    'rx': 4, 'ry': 4
   }, this.svgGroup_);
 
   // Create a resize handle that visually matches Scratch comment resize gripper.
@@ -721,8 +720,6 @@ Blockly.Frame.prototype.onMouseDown_ = function(e) {
   }
   this.workspace_.markFocused();
   Blockly.hideChaff();
-  this.setDragVisual_(true);
-  
   this.isDragging_ = true;
   this.preDragState_ = this.getStateForUndo_();
   this.startDragMouseX_ = e.clientX;
@@ -732,15 +729,6 @@ Blockly.Frame.prototype.onMouseDown_ = function(e) {
   if (typeof this.workspace_.recordCachedAreas === 'function') {
     this.workspace_.recordCachedAreas();
   }
-
-  // Capture current blocks to move them as a unit
-  if (this.isMinimized_ && this.minimizedBlocks_ && this.minimizedBlocks_.length > 0) {
-    this.capturedBlocks_ = this.minimizedBlocks_;
-  } else {
-    this.capturedBlocks_ = this.getBlocksInside_();
-  }
-
-  this.isOnDragSurface_ = this.moveToDragSurface_();
 
   this.onMouseMoveWrapper_ = Blockly.bindEventWithChecks_(document, 'mousemove', this, this.onMouseMove_);
   this.onMouseUpWrapper_ = Blockly.bindEventWithChecks_(document, 'mouseup', this, this.onMouseUp_);
@@ -769,14 +757,17 @@ Blockly.Frame.prototype.onBodyMouseDown_ = function(e) {
  * @private
  */
 Blockly.Frame.prototype.onMouseMove_ = function(e) {
-  var dx = (e.clientX - this.startDragMouseX_) / this.workspace_.scale;
-  var dy = (e.clientY - this.startDragMouseY_) / this.workspace_.scale;
-
-  this.startDragMouseX_ = e.clientX;
-  this.startDragMouseY_ = e.clientY;
-
-  this.dragDeltaX_ += dx;
-  this.dragDeltaY_ += dy;
+  var dx = e.clientX - this.startDragMouseX_;
+  var dy = e.clientY - this.startDragMouseY_;
+  if (!this.dragContainerGroup_) {
+    if (Math.hypot(dx, dy) <= Blockly.DRAG_RADIUS) return;
+    this.capturedBlocks_ = this.isMinimized_ ? this.minimizedBlocks_ : this.getBlocksInside_();
+    this.isOnDragSurface_ = this.moveToDragSurface_();
+    this.setDragVisual_(true);
+    this.workspace_.getAudioManager().play('disconnect', 0.45, true);
+  }
+  this.dragDeltaX_ = dx / this.workspace_.scale;
+  this.dragDeltaY_ = dy / this.workspace_.scale;
 
   if (this.dragSurface_ && this.isOnDragSurface_) {
     this.dragSurface_.translateSurface(this.dragDeltaX_, this.dragDeltaY_);
@@ -803,6 +794,10 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
   }
 
   this.isDragging_ = false;
+  if (!this.dragContainerGroup_) {
+    this.preDragState_ = null;
+    return;
+  }
   this.setDragVisual_(false);
 
   // Refresh delete state once at drop position.
@@ -830,6 +825,7 @@ Blockly.Frame.prototype.onMouseUp_ = function(e) {
     return;
   }
 
+  this.workspace_.getAudioManager().play('drop', 0.55, true);
   if (this.dragDeltaX_ || this.dragDeltaY_) {
     var group = Blockly.Events.getGroup();
     if (!group) Blockly.Events.setGroup(true);

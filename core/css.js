@@ -657,6 +657,18 @@ Blockly.Css.CONTENT = [
     'cursor: inherit;',
   '}',
 
+  '.blocklyFrameHeader { cursor: grab; }',
+  '.blocklyFrameDragging .blocklyFrameHeader {',
+    'cursor: grabbing;',
+    'fill-opacity: 1;',
+    'filter: drop-shadow(0 2px 2px rgba(0, 0, 0, .28));',
+  '}',
+  '.blocklyFrameDragging .blocklyFrameBody { fill-opacity: .12; stroke-width: 2; }',
+  '@media (prefers-reduced-motion: no-preference) {',
+    '.blocklyFrameHeader { transition: filter 120ms ease-out, fill-opacity 120ms ease-out; }',
+    '.blocklyFrameBody { transition: stroke-width 120ms ease-out, fill-opacity 120ms ease-out; }',
+  '}',
+
   '.blocklyHidden, .blocklyHidden[data-shapes] * {',
     'visibility: hidden !important;',
     'pointer-events: none !important;',
