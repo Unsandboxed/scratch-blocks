@@ -251,7 +251,12 @@ Blockly.Frame.prototype.render = function(restoring) {
   this.y = minTop;
   this.userRight_ = rightEdge;
   this.userBottom_ = bottomEdge;
-  this.width = Math.max(100, rightEdge - this.x);
+  var count = blocks.length;
+  this.text_.textContent = this.isMinimized_ ?
+      this.title + ' \u00b7 ' + count + (count === 1 ? ' script' : ' scripts') : this.title;
+  this.width = this.isMinimized_ ?
+      Math.ceil(this.text_.x.baseVal.getItem(0).value + this.text_.getComputedTextLength() + 8) :
+      Math.max(100, rightEdge - this.x);
   this.height = this.isMinimized_ ? headerHeight : Math.max(50, bottomEdge - this.y);
   this.userWidth_ = this.userRight_ - this.x;
   this.userHeight_ = this.userBottom_ - this.y;
@@ -585,7 +590,10 @@ Blockly.Frame.prototype.applyStateFromUndo_ = function(state) {
  */
 Blockly.Frame.prototype.setTitleFromUndo_ = function(title) {
   this.title = title;
-  if (this.text_) {
+  if (this.isMinimized_) {
+    this.render();
+    this.resizeWorkspaceContents_();
+  } else {
     this.text_.textContent = title;
   }
 };
@@ -1172,8 +1180,7 @@ Blockly.Frame.prototype.promptRename_ = function() {
   var oldTitle = this.title;
   var newTitle = prompt('Rename Group:', this.title);
   if (newTitle !== null) {
-    this.title = newTitle;
-    this.text_.textContent = newTitle;
+    this.setTitleFromUndo_(newTitle);
     Blockly.Events.fire(new Blockly.Events.FrameChange(
         this, 'title', oldTitle, newTitle));
   }
@@ -1184,7 +1191,7 @@ Blockly.Frame.prototype.promptRename_ = function() {
  * @private
  */
 Blockly.Frame.prototype.autoFitAndRecord_ = function() {
-  if (this.isLocked_) {
+  if (this.isLocked_ || this.isMinimized_) {
     return;
   }
   var oldState = this.getStateForUndo_();
@@ -1329,7 +1336,7 @@ Blockly.Frame.prototype.showContextMenu_ = function(e) {
     },
     {
       text: 'Auto-Fit Group',
-      enabled: hasBlocks && !this.isLocked_,
+      enabled: hasBlocks && !this.isLocked_ && !this.isMinimized_,
       callback: this.autoFitAndRecord_.bind(this)
     },
     {
