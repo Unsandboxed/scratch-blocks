@@ -26,6 +26,7 @@
 import goog from '../closure-library/closure/goog/base.js';
 import Blockly from './blockly_namespace.js';
 import './comment.js';
+import {addCommentPreview, renderCommentPreview} from './comment_markdown.js';
 import './block_events.js';
 import './ui_events.js';
 import './icon.js';
@@ -221,6 +222,7 @@ Blockly.ScratchBlockComment.prototype.createEditor_ = function() {
   body.appendChild(textarea);
   this.textarea_ = textarea;
   this.textarea_.style.margin = (Blockly.ScratchBlockComment.TEXTAREA_OFFSET) + 'px';
+  addCommentPreview(textarea);
   this.foreignObject_.appendChild(body);
   Blockly.bindEventWithChecks_(textarea, 'mousedown', this,
       this.textareaFocus_, true, true); // noCapture and do not prevent default
@@ -497,6 +499,7 @@ Blockly.ScratchBlockComment.prototype.setText = function(text) {
   }
   if (this.textarea_) {
     this.textarea_.value = text;
+    renderCommentPreview(this.textarea_);
   }
 };
 

@@ -26,6 +26,7 @@
 import goog from '../closure-library/closure/goog/base.js';
 import Blockly from './blockly_namespace.js';
 import './workspace_comment_svg.js';
+import {addCommentPreview, renderCommentPreview} from './comment_markdown.js';
 
 Blockly.WorkspaceCommentSvg.render = Blockly.WorkspaceCommentSvg.render || {};
 
@@ -143,6 +144,7 @@ Blockly.WorkspaceCommentSvg.prototype.render = function() {
 
   // Set the content
   this.textarea_.value = this.content_;
+  renderCommentPreview(this.textarea_);
 
   this.rendered_ = true;
 
@@ -191,6 +193,7 @@ Blockly.WorkspaceCommentSvg.prototype.createEditor_ = function() {
   body.appendChild(textarea);
   this.textarea_ = textarea;
   this.textarea_.style.margin = (Blockly.WorkspaceCommentSvg.TEXTAREA_OFFSET) + 'px';
+  addCommentPreview(textarea);
   this.foreignObject_.appendChild(body);
   Blockly.bindEventWithChecks_(textarea, 'mousedown', this, function(e) {
     e.stopPropagation(); // Propagation causes preventDefault from workspace handler

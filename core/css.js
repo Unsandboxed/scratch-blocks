@@ -829,6 +829,15 @@ Blockly.Css.CONTENT = [
     'font-style: italic;',
   '}',
 
+  '.scratchCommentFormatted:not(:focus) { opacity: 0; }',
+  '.scratchCommentTextarea:focus + .scratchCommentPreview { display: none; }',
+  '.scratchCommentPreview {',
+    'position: absolute; overflow: auto; white-space: pre-wrap;',
+    'overflow-wrap: anywhere; cursor: text;',
+  '}',
+  '.scratchCommentPreview ul { margin: 0; padding-inline-start: 1.4em; list-style: disc; }',
+  '.scratchCommentPreview h3 { margin: 0; line-height: 1.2; }',
+
   '.scratchCommentResizeSE {',
     'cursor: se-resize;',
     'fill: transparent;',

@@ -24,6 +24,7 @@
  */
 
 import goog from '../closure-library/closure/goog/base.js';
+import {renderCommentPreview} from './comment_markdown.js';
 import Blockly from './blockly_namespace.js';
 import './comment_events.js';
 import './workspace_comment.js';
@@ -527,6 +528,7 @@ Blockly.WorkspaceCommentSvg.prototype.setText = function(text) {
   Blockly.WorkspaceCommentSvg.superClass_.setText.call(this, text);
   if (this.textarea_) {
     this.textarea_.value = text;
+    renderCommentPreview(this.textarea_);
   }
 };
 
