@@ -506,7 +506,22 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStack = function(rootBlock) {
   return rootBlock && this.createNewFrameAroundStacks_([rootBlock.getRootBlock()]);
 };
 
-Blockly.WorkspaceSvg.prototype.createNewFrameAroundStacks_ = function(stacks, fromSelection) {
+Blockly.WorkspaceSvg.prototype.setScriptFrame_ = function(id, frame) {
+  const owners = this.blockFrameOwnership_;
+  const previous = this.getFrameById(owners[id]);
+  if (previous === frame) return;
+  if (frame) owners[id] = frame.id;
+  else delete owners[id];
+  for (const changed of [previous, frame]) {
+    if (!changed) continue;
+    const event = new Blockly.Events.FrameChange(changed, 'members', null, changed.getMemberIds_());
+    // Block move/create/delete events already own undo for this derived update.
+    event.recordUndo = false;
+    Blockly.Events.fire(event);
+  }
+};
+
+Blockly.WorkspaceSvg.prototype.createNewFrameAroundStacks_ = function(stacks) {
   var ownership = this.blockFrameOwnership_;
   if (!stacks.length || stacks.some(block => block.workspace !== this ||
       block.getParent() || (ownership && ownership[block.id]))) {
@@ -552,7 +567,6 @@ Blockly.WorkspaceSvg.prototype.createNewFrameAroundStacks_ = function(stacks, fr
   }
 
   var event = new Blockly.Events.FrameCreate(frame);
-  if (fromSelection) event.memberIds = stacks.map(block => block.id);
   Blockly.Events.fire(event);
   return frame;
 };
@@ -604,7 +618,7 @@ Blockly.WorkspaceSvg.prototype.startGroupSelection_ = function(e) {
     if (event.pointerId !== e.pointerId) return;
     const stacks = enclosedStacks(area(event));
     cancel();
-    this.createNewFrameAroundStacks_(stacks, true);
+    this.createNewFrameAroundStacks_(stacks);
   };
   const escape = event => {
     if (event.key === 'Escape') cancel();

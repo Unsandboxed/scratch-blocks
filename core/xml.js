@@ -526,8 +526,12 @@ Blockly.Xml.domToWorkspace = function(xml, workspace) {
     }
 
     if (workspace.rendered && frameNodes.length) {
+      // Claim explicitly saved scripts before inferring owners for older groups.
+      frameNodes.sort((a, b) => b.hasAttribute('members') - a.hasAttribute('members'));
       for (var i = 0, xmlFrame; xmlFrame = frameNodes[i]; i++) {
-        Blockly.Frame.fromXml(xmlFrame, /** @type {!Blockly.WorkspaceSvg} */ (workspace));
+        const frame = Blockly.Frame.fromXml(xmlFrame, /** @type {!Blockly.WorkspaceSvg} */ (workspace));
+        // Ignore queued creation/move notifications from this load, not later edits.
+        if (frame) frame.xmlLoadGroup_ = Blockly.Events.getGroup();
       }
     }
   } finally {

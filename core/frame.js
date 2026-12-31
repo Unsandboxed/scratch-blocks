@@ -475,6 +475,7 @@ Blockly.Frame.prototype.toXml = function(opt_noId) {
   }
   element.setAttribute('title', this.title || '');
   element.setAttribute('color', this.color || Blockly.Colours.motion.primary);
+  element.setAttribute('members', JSON.stringify(this.getMemberIds_()));
   if (this.customColor) element.setAttribute('customcolor', this.customColor);
   if (this.isMinimized_) {
     element.setAttribute('minimized', true);
@@ -528,16 +529,19 @@ Blockly.Frame.parseAttributes = function(xml) {
  * Decode an XML frame tag and create a frame on a rendered workspace.
  * @param {!Element} xmlFrame XML frame element.
  * @param {!Blockly.WorkspaceSvg} workspace The workspace.
- * @param {!Array<string>=} memberIds Scripts selected when redoing a group.
  * @return {?Blockly.Frame} The created frame, or null if not created.
  * @public
  */
-Blockly.Frame.fromXml = function(xmlFrame, workspace, memberIds) {
+Blockly.Frame.fromXml = function(xmlFrame, workspace) {
   if (!workspace.rendered || !workspace.svgFrameCanvas_) {
     return null;
   }
 
   var info = Blockly.Frame.parseAttributes(xmlFrame);
+  const members = xmlFrame.hasAttribute('members') ? JSON.parse(xmlFrame.getAttribute('members')) : null;
+  if (xmlFrame.hasAttribute('members') && !(Array.isArray(members) && members.every(id => typeof id === 'string'))) {
+    throw new Error('Invalid frame members: expected an array of block IDs');
+  }
 
   var frame = new Blockly.Frame(workspace, {
     id: info.id,
@@ -558,7 +562,7 @@ Blockly.Frame.fromXml = function(xmlFrame, workspace, memberIds) {
   // Older projects store frame rectangles, not membership.
   workspace.getTopBlocks(false).forEach(function(block) {
     if (!workspace.blockFrameOwnership_[block.id] &&
-        (memberIds ? memberIds.includes(block.id) : frame.containsScriptHead_(block))) {
+        (members ? members.includes(block.id) : frame.containsScriptHead_(block))) {
       workspace.blockFrameOwnership_[block.id] = frame.id;
     }
   });
@@ -685,7 +689,7 @@ Blockly.Frame.prototype.acceptScriptDrop = function(block) {
   var ownership = this.workspace_.blockFrameOwnership_;
   var oldOwner = this.workspace_.getFrameById(ownership[block.id]);
   if (oldOwner && oldOwner !== this) oldOwner.queueWorkspaceRender_(oldOwner.getStateForUndo_());
-  ownership[block.id] = this.id;
+  this.workspace_.setScriptFrame_(block.id, this);
   var old = this.getStateForUndo_();
   var width = this.width, height = this.height;
   this.previewBounds_ = null;
@@ -1551,7 +1555,7 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
     return;
   }
 
-  if (!e || !e.type) {
+  if (!e || !e.type || (e.group && e.group === this.xmlLoadGroup_)) {
     return;
   }
 
@@ -1578,23 +1582,19 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
 
   var block = e.blockId ? this.workspace_.getBlockById(e.blockId) : null;
   if (e.type === Blockly.Events.BLOCK_DELETE) {
-    if (wasOwnedByThisFrame) delete ownership[e.blockId];
+    if (wasOwnedByThisFrame) this.workspace_.setScriptFrame_(e.blockId, null);
   } else if (block && !block.isInsertionMarker() &&
       (e.type === Blockly.Events.BLOCK_MOVE || e.type === Blockly.Events.BLOCK_CREATE)) {
     if (block.getParent()) {
-      if (wasOwnedByThisFrame) delete ownership[block.id];
+      if (wasOwnedByThisFrame) this.workspace_.setScriptFrame_(block.id, null);
     } else if ((wasOwnedByThisFrame || this.containsScriptHead_(block)) &&
         !Blockly.utils.hasClass(block.getSvgRoot(), 'blocklyDragging')) {
       var owner = this.workspace_.getFrameById(ownership[block.id]);
       if (!owner || (!owner.isMinimized_ && !owner.containsScriptHead_(block))) {
         var target = Blockly.Frame.dropTargetAt(this.workspace_, block, block.getRelativeToSurfaceXY());
         if (owner) owner.queueWorkspaceRender_(owner.getStateForUndo_());
-        if (target) {
-          ownership[block.id] = target.id;
-          target.queueWorkspaceRender_(target.getStateForUndo_());
-        } else {
-          delete ownership[block.id];
-        }
+        this.workspace_.setScriptFrame_(block.id, target);
+        if (target) target.queueWorkspaceRender_(target.getStateForUndo_());
       }
     }
   }
@@ -1602,6 +1602,11 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
     this.queueWorkspaceRender_(this.getStateForUndo_());
   }
 
+};
+
+Blockly.Frame.prototype.getMemberIds_ = function() {
+  const owners = this.workspace_.blockFrameOwnership_;
+  return Object.keys(owners).filter(id => owners[id] === this.id);
 };
 
 /**
