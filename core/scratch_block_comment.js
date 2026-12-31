@@ -564,20 +564,9 @@ Blockly.ScratchBlockComment.prototype.getHeightWidth = function() {
 Blockly.ScratchBlockComment.prototype.getBoundingRectangle = function() {
   var commentXY = this.getXY();
   var commentBounds = this.getBubbleSize();
-  var topLeft;
-  var bottomRight;
-  if (this.workspace.RTL) {
-    // TODO (#1562) for some reason this doesn't work with workspace scroll in RTL
-    topLeft = new goog.math.Coordinate(commentXY.x - commentBounds.width,
-        commentXY.y);
-    bottomRight = new goog.math.Coordinate(commentXY.x,
-        commentXY.y + commentBounds.height);
-  } else {
-    topLeft = new goog.math.Coordinate(commentXY.x, commentXY.y);
-    bottomRight = new goog.math.Coordinate(commentXY.x + commentBounds.width,
-        commentXY.y + commentBounds.height);
-  }
-  return {topLeft: topLeft, bottomRight: bottomRight};
+  // ScratchBubble positions the left edge of its SVG in both directions.
+  return {topLeft: commentXY, bottomRight: new goog.math.Coordinate(
+      commentXY.x + commentBounds.width, commentXY.y + commentBounds.height)};
 };
 
 /**

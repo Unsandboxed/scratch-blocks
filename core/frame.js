@@ -1528,11 +1528,13 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
     return;
   }
 
-  var isBlockMutationEvent = e.type === Blockly.Events.BLOCK_MOVE ||
+  var isContentEvent = e.type === Blockly.Events.BLOCK_MOVE ||
       e.type === Blockly.Events.BLOCK_CHANGE ||
       e.type === Blockly.Events.BLOCK_CREATE ||
-      e.type === Blockly.Events.BLOCK_DELETE;
-  if (!isBlockMutationEvent) {
+      e.type === Blockly.Events.BLOCK_DELETE ||
+      (e.blockId && (e.type === Blockly.Events.COMMENT_CREATE ||
+          e.type === Blockly.Events.COMMENT_MOVE || e.type === Blockly.Events.COMMENT_CHANGE));
+  if (!isContentEvent) {
     return;
   }
 
@@ -1576,24 +1578,7 @@ Blockly.Frame.prototype.onWorkspaceChange_ = function(e) {
 };
 
 /**
- * Return the workspace bounds of a top-level block.
- * @param {!Blockly.BlockSvg} block The block to measure.
- * @return {{left: number, top: number, right: number, bottom: number}}
- *     The block bounds in workspace coordinates.
- * @private
- */
-Blockly.Frame.prototype.getBlockBounds_ = function(block) {
-  var bounds = block.getBoundingRectangle();
-  return {
-    left: bounds.topLeft.x,
-    top: bounds.topLeft.y,
-    right: bounds.bottomRight.x,
-    bottom: bounds.bottomRight.y
-  };
-};
-
-/**
- * Compute frame bounds that tightly wrap the provided blocks.
+ * Compute frame bounds that wrap the provided blocks and their visible comments.
  * @param {!Array.<!Blockly.BlockSvg>} blocks Top-level blocks in the frame.
  * @return {{x: number, y: number, width: number, height: number}} Wrapped
  *     bounds in workspace coordinates.
@@ -1607,13 +1592,17 @@ Blockly.Frame.prototype.getContentBounds_ = function(blocks) {
   var padding = Blockly.Frame.PADDING;
   var headerHeight = Blockly.Frame.HEADER_HEIGHT;
 
-  blocks.forEach(function(block) {
-    var bounds = this.getBlockBounds_(block);
-    minX = Math.min(minX, bounds.left);
-    minY = Math.min(minY, bounds.top);
-    maxX = Math.max(maxX, bounds.right);
-    maxY = Math.max(maxY, bounds.bottom);
-  }, this);
+  function include(element) {
+    const {topLeft, bottomRight} = element.getBoundingRectangle();
+    minX = Math.min(minX, topLeft.x);
+    minY = Math.min(minY, topLeft.y);
+    maxX = Math.max(maxX, bottomRight.x);
+    maxY = Math.max(maxY, bottomRight.y);
+  }
+  blocks.forEach(include);
+  this.forEachAttachedComment_(blocks, comment => {
+    if (comment.isVisible()) include(comment);
+  });
 
   return {
     x: minX - padding,
