@@ -272,6 +272,7 @@ Blockly.InsertionMarkerManager.prototype.update = function(dxy, deleteArea) {
       this.shouldUpdatePreviews_(candidate, dxy);
 
   if (shouldUpdate) {
+    if (!candidate.closest || this.wouldDeleteBlock_) this.wrapEndBlock_ = null;
     // Don't fire events for insertion marker creation or movement.
     Blockly.Events.disable();
     this.maybeHidePreview_(candidate);
@@ -753,11 +754,11 @@ Blockly.InsertionMarkerManager.prototype.connectMarker_ = function() {
     const target = inserting ? input : imBlock.getInputWithConnection(imConn);
     // On pickup the marker replaces the very same stack; the mouth was already open.
     if (inserting && closest === this.pickupConnection_) this.wrapPreview_.height = target.renderHeight;
-    this.tweenStatementPreview_(target.renderHeight, !!target.connection.targetBlock().lastConnectionInStack(), false);
     if (!inserting && local === this.topBlock_.getFirstStatementConnection() &&
         this.topBlock_.nextConnection && !this.topBlock_.nextConnection.isConnected()) {
       this.enableWrapWheel_(target);
     }
+    this.tweenStatementPreview_(target.renderHeight, !!target.connection.targetBlock().lastConnectionInStack(), false);
   }
 };
 
@@ -781,8 +782,22 @@ Blockly.InsertionMarkerManager.prototype.setWrapSplit_ = function(split) {
 Blockly.InsertionMarkerManager.prototype.enableWrapWheel_ = function(input) {
   const blocks = [];
   for (let block = input.connection.targetBlock(); block; block = block.getNextBlock()) blocks.push(block);
-  if (blocks.length < 2) return;
   let count = blocks.length;
+  const selectCount = next => {
+    const suffix = blocks[next];
+    const split = suffix ? blocks[next - 1].nextConnection : null;
+    if (suffix && (!suffix.isMovable() || split.getShadowDom() ||
+        this.topBlock_.nextConnection.canConnectWithReason_(suffix.previousConnection) !== Blockly.Connection.CAN_CONNECT)) return false;
+    this.setWrapSplit_(split);
+    count = next;
+    this.wrapEndBlock_ = suffix ? blocks[next - 1] : null;
+    return true;
+  };
+  // The marker is rebuilt when its top moves. Keep the wheel-selected bottom
+  // if that block is still reachable from the new start of the wrap.
+  const end = blocks.indexOf(this.wrapEndBlock_);
+  if (end < 0 || !selectCount(end + 1)) this.wrapEndBlock_ = null;
+  if (blocks.length < 2) return;
   let accumulated = 0;
   this.wrapWheel_ = e => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
@@ -794,17 +809,12 @@ Blockly.InsertionMarkerManager.prototype.enableWrapWheel_ = function(input) {
     accumulated = 0;
     const next = Math.max(1, Math.min(blocks.length, count + Math.sign(e.deltaY)));
     if (next === count) return;
-    const suffix = blocks[next];
-    const split = suffix ? blocks[next - 1].nextConnection : null;
-    if (suffix && (!suffix.isMovable() || split.getShadowDom() ||
-        this.topBlock_.nextConnection.canConnectWithReason_(suffix.previousConnection) !== Blockly.Connection.CAN_CONNECT)) return;
     Blockly.Events.disable();
     try {
-      this.setWrapSplit_(split);
+      if (!selectCount(next)) return;
     } finally {
       Blockly.Events.enable();
     }
-    count = next;
     this.tweenStatementPreview_(input.renderHeight, !!blocks[count - 1].nextConnection, false);
   };
   this.workspace_.getParentSvg().addEventListener('wheel', this.wrapWheel_, {capture: true, passive: false});
