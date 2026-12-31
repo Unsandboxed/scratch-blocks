@@ -222,6 +222,10 @@ Blockly.InsertionMarkerManager.prototype.wouldConnectBlock = function() {
  * @package
  */
 Blockly.InsertionMarkerManager.prototype.applyConnections = function() {
+  // Ctrl-drag can replace the socket after the marker snaps to it.
+  if (this.markerConnection_) {
+    this.closestConnection_ = this.markerConnection_.targetConnection;
+  }
   this.clearStatementPreview_();
   if (this.closestConnection_) {
     // Don't fire events for insertion markers.
@@ -265,11 +269,18 @@ Blockly.InsertionMarkerManager.prototype.update = function(dxy, deleteArea) {
       this.shouldUpdatePreviews_(candidate, dxy);
 
   if (shouldUpdate) {
+    // Closing the previous gap can move the notch out from under the pointer.
+    const target = candidate.closest;
+    const branchHit = target?.sourceBlock_.autoExtendDidInsert_ &&
+        target.type === Blockly.NEXT_STATEMENT && target !== target.sourceBlock_.nextConnection ?
+        {x: target.x_, y: target.y_} : null;
     // Don't fire events for insertion marker creation or movement.
     Blockly.Events.disable();
     this.maybeHidePreview_(candidate);
     this.maybeShowPreview_(candidate);
     Blockly.Events.enable();
+    this.branchHit_ = branchHit && this.markerConnection_ && this.closestConnection_ === target &&
+        (target.x_ !== branchHit.x || target.y_ !== branchHit.y) ? branchHit : null;
   }
   this.pickupConnection_ = null;
 };
@@ -388,6 +399,15 @@ Blockly.InsertionMarkerManager.prototype.shouldUpdatePreviews_ = function(
  *     connection, and a radius.
  */
 Blockly.InsertionMarkerManager.prototype.getCandidate_ = function(dxy) {
+  if (this.branchHit_) {
+    // Mouseup checks again, even if the pointer hasn't moved.
+    const distance = Math.hypot(this.localConnection_.x_ + dxy.x - this.branchHit_.x,
+        this.localConnection_.y_ + dxy.y - this.branchHit_.y);
+    if (distance * this.workspace_.scale <= Blockly.DRAG_RADIUS) {
+      return {local: this.localConnection_, closest: this.closestConnection_, radius: distance};
+    }
+    this.branchHit_ = null;
+  }
   var radius = this.getStartRadius_();
   var candidateClosest = null;
   var candidateLocal = null;
