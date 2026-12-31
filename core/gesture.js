@@ -28,6 +28,7 @@ import goog from '../closure-library/closure/goog/base.js';
 import Blockly from './blockly_namespace.js';
 import './block_animations.js';
 import './block_dragger.js';
+import {unwrapForDrag} from './branch_drag.js';
 import './bubble_dragger.js';
 import './constants.js';
 import './ui_events.js';
@@ -54,6 +55,7 @@ import '../closure-library/closure/goog/math/coordinate.js';
  * @constructor
  */
 Blockly.Gesture = function(e, creatorWorkspace) {
+  this.shiftDrag_ = e.button === 0 && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
 
   /**
    * The position of the mouse when the gesture started.  Units are css pixels,
@@ -467,6 +469,10 @@ Blockly.Gesture.prototype.updateIsDragging_ = function() {
 Blockly.Gesture.prototype.startDraggingBlock_ = function() {
   if (this.shouldDuplicateOnDrag_) {
     this.duplicateOnDrag_();
+  } else if (this.shiftDrag_ && !this.flyout_ && this.startBlock_ === this.targetBlock_ && !this.startField_) {
+    // The dragger snapshots the moving stack and its available snap connections.
+    // Leave the contents behind before it takes that snapshot.
+    unwrapForDrag(this.targetBlock_);
   }
   this.blockDragger_ = new Blockly.BlockDragger(this.targetBlock_,
       this.startWorkspace_);

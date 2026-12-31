@@ -6,6 +6,39 @@ const previewLinks = new WeakMap();
 export const cornerTarget = connection => connection && (previewLinks.has(connection) ?
   previewLinks.get(connection) : connection.targetConnection);
 
+const fits = (a, b) => !b || (a && a.canConnectWithReason_(b) === Blockly.Connection.CAN_CONNECT);
+
+export const unwrapForDrag = block => {
+  if (!block.renderStatementPreview || !block.isMovable() || !block.isEditable() ||
+      block.isCollapsed() || block.isInsertionMarker() || !block.previousConnection) return;
+  const branches = block.inputList.filter(input => input.type === Blockly.NEXT_STATEMENT);
+  if (branches.length !== 1 || branches[0].name !== 'SUBSTACK') return;
+  const mouth = branches[0].connection;
+  const above = block.previousConnection.targetConnection;
+  const below = block.nextConnection?.targetConnection;
+  const first = mouth.targetConnection;
+  const head = mouth.targetBlock();
+  const tail = head && head.lastConnectionInStack();
+  if ((!first && !below) || mouth.getShadowDom() || above?.getShadowDom() ||
+      block.nextConnection?.getShadowDom() || (head && !head.isMovable()) ||
+      (above && !fits(above, first || below)) || (first && !fits(tail, below))) return;
+
+  const origin = block.getRelativeToSurfaceXY();
+  // startBlockDrag reuses this undo group and closes it on drop.
+  if (!Blockly.Events.getGroup()) Blockly.Events.setGroup(true);
+  if (above) block.previousConnection.disconnect();
+  if (below) block.nextConnection.disconnect();
+  if (first) mouth.disconnect();
+  if (head && below) tail.connect(below);
+  if (above) {
+    above.connect(first || below);
+  } else {
+    const replacement = head || below.getSourceBlock();
+    const xy = replacement.getRelativeToSurfaceXY();
+    replacement.moveBy(origin.x - xy.x, origin.y - xy.y);
+  }
+};
+
 // Move a contiguous segment from one statement chain into the other. Never
 // disconnect during preview: a cancelled gesture must not reach the VM or undo.
 const planMove = (host, mouth, distance) => {
@@ -19,7 +52,6 @@ const planMove = (host, mouth, distance) => {
     grow ? mouth : host.nextConnection;
   if (!destination || destination.getShadowDom()) return null;
   const displaced = destination.targetConnection;
-  const fits = (a, b) => !b || (a && a.canConnectWithReason_(b) === Blockly.Connection.CAN_CONNECT);
   const outsideHead = host.getNextBlock();
   const innerTail = block;
   while (block && block.isMovable() && !block.isInsertionMarker()) {
