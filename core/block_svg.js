@@ -919,6 +919,7 @@ Blockly.BlockSvg.prototype.getSvgRoot = function() {
  * @param {boolean} animate If true, show a disposal animation and sound.
  */
 Blockly.BlockSvg.prototype.dispose = function(healStack, animate) {
+  if (this.cancelBranchDrag_) this.cancelBranchDrag_(false);
   if (!this.workspace) {
     // The block has already been deleted.
     return;

@@ -28,6 +28,7 @@ import './block_svg.js';
 import './scratch_blocks_utils.js';
 import './utils.js';
 import './block_render_svg_constants.js';
+import {cornerTarget, renderBranchLip} from './branch_drag.js';
 
 Blockly.BlockSvg.render = Blockly.BlockSvg.render || {};
 
@@ -868,10 +869,8 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
     }
     return false;
   };
-  var previousTargetConnection = this.previousConnection ?
-    this.previousConnection.targetConnection : null;
-  var nextTargetConnection = this.nextConnection ?
-    this.nextConnection.targetConnection : null;
+  var previousTargetConnection = cornerTarget(this.previousConnection);
+  var nextTargetConnection = cornerTarget(this.nextConnection);
   var previousIsSubstackStart = isSubstackStartConnection(previousTargetConnection);
   this.joinTopCornersWithStack_ = joinStackCorners && !!(
     previousTargetConnection) && !previousIsSubstackStart;
@@ -929,12 +928,15 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
   var steps = [];
 
   this.renderDrawTop_(steps, inputRows.rightEdge);
-  var cursorY = this.renderDrawRight_(steps, inputRows, iconWidth);
+  var above = this.joinTopCornersWithStack_ ? previousTargetConnection.getSourceBlock() : null;
+  var below = this.joinBottomCornersWithStack_ ? nextTargetConnection.getSourceBlock() : null;
+  var cursorY = this.renderDrawRight_(steps, inputRows, iconWidth, above, below);
   if (this.previewStackExtraHeight_) {
     steps.push('v', this.previewStackExtraHeight_);
     cursorY += this.previewStackExtraHeight_;
   }
   this.renderDrawBottom_(steps, cursorY);
+  renderBranchLip(this, cursorY);
   this.renderDrawLeft_(steps);
 
   var pathString = steps.join(' ');
@@ -948,11 +950,11 @@ Blockly.BlockSvg.prototype.renderDraw_ = function(iconWidth, inputRows) {
 
   // Renders bubble up, not down. A width edit here can also expose (or
   // cover) the top corner of the next block, which otherwise stays stale.
-  var next = this.joinBottomCornersWithStack_ && this.getNextBlock();
-  if (next && next.rendered && Number.isFinite(next.stackTopEdge_) &&
-      next.flattenTopRightCornerWithStack_ !==
-      Blockly.BlockSvg.shouldFlattenStackEdge_(next.stackTopEdge_, this.stackBottomEdge_)) {
-    next.render(false);
+  if (below && below.rendered && Number.isFinite(below.stackTopEdge_) &&
+      below.flattenTopRightCornerWithStack_ !==
+      Blockly.BlockSvg.shouldFlattenStackEdge_(below.stackTopEdge_, this.stackBottomEdge_)) {
+    const visualOnly = nextTargetConnection !== this.nextConnection.targetConnection;
+    below.render(false, visualOnly ? {dragged: true} : undefined);
   }
 };
 
@@ -1088,16 +1090,16 @@ Blockly.BlockSvg.prototype.renderDrawTop_ = function(steps, rightEdge) {
  * @param {!Array.<!Array.<!Object>>} inputRows 2D array of objects, each
  *     containing position information.
  * @param {number} iconWidth Offset of first row due to icons.
+ * @param {?Blockly.BlockSvg} above Stack neighbor joined at the top edge.
+ * @param {?Blockly.BlockSvg} below Stack neighbor joined at the bottom edge.
  * @return {number} Height of block.
  * @private
  */
 Blockly.BlockSvg.prototype.renderDrawRight_ = function(steps,
-    inputRows, iconWidth) {
+    inputRows, iconWidth, above, below) {
   var cursorX = 0;
   var cursorY = 0;
   var connectionX, connectionY;
-  var above = this.joinTopCornersWithStack_ && this.previousConnection.targetBlock();
-  var below = this.joinBottomCornersWithStack_ && this.getNextBlock();
   this.stackTopEdge_ = undefined;
   this.stackBottomEdge_ = inputRows.rightEdge;
   this.flattenTopRightCornerWithStack_ = false;
