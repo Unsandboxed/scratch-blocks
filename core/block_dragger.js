@@ -230,6 +230,22 @@ Blockly.BlockDragger.prototype.startBlockDrag = function(currentDragDeltaXY) {
   // the block dragger, which would also let the block not track the block drag
   // surface.
   this.draggingBlock_.moveToDragSurface_();
+  if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_) {
+    this.noteLayers_ = [];
+    for (const {icon} of this.dragIconData_) {
+      if (!(icon.bubble_ instanceof Blockly.ScratchBubble)) continue;
+      for (const node of [icon.bubble_.bubbleArrow_, icon.bubble_.getSvgRoot()]) {
+        node.getAnimations?.().forEach(animation => {
+          if (animation.id === 'blockly-jelly-landing') animation.cancel();
+        });
+        // Keep connectors behind blocks and notes in their own layer.
+        const layer = Blockly.utils.createSvgElement('g', {}, null);
+        node.replaceWith(layer);
+        layer.appendChild(node);
+        this.noteLayers_.push(layer);
+      }
+    }
+  }
 
   if (parentBeforeUnplug) {
     Blockly.BlockAnimations.disconnectUiEffect(this.draggingBlock_);
@@ -296,6 +312,10 @@ Blockly.BlockDragger.prototype.dragBlock = function(e, currentDragDeltaXY) {
   if (this.jellyEnabled_ && this.draggingBlock_.useDragSurface_) {
     this.jelly_ = Blockly.BlockDragger.updateJelly_(this.jelly_,
         this.workspace_.getBlockDragSurface().getGroup(), e, currentDragDeltaXY);
+    if (this.jelly_ && this.noteLayers_.length) {
+      this.jelly_.noteLayers = this.noteLayers_;
+      this.jelly_.noteGrip = {x: position.x + this.jelly_.anchor.x, y: position.y + this.jelly_.anchor.y};
+    }
   } else {
     this.stopJelly_();
   }
@@ -384,10 +404,15 @@ Blockly.BlockDragger.updateJelly_ = function(state, group, e, delta) {
     if (Math.hypot(state.x, state.y) < 0.001 && Math.hypot(state.vx, state.vy) < 0.02) {
       state.x = state.y = state.vx = state.vy = 0;
       state.group.removeAttribute('transform');
+      state.noteLayers?.forEach(layer => layer.removeAttribute('transform'));
       state.frame = 0;
       return;
     }
     state.group.setAttribute('transform', Blockly.BlockDragger.jellyMatrix_(state));
+    if (state.noteLayers) {
+      const matrix = Blockly.BlockDragger.jellyMatrix_(state, state.noteGrip);
+      state.noteLayers.forEach(layer => layer.setAttribute('transform', matrix));
+    }
     state.frame = requestAnimationFrame(step);
   }
   state.frame = requestAnimationFrame(step);
@@ -408,12 +433,11 @@ Blockly.BlockDragger.advanceJelly_ = function(s, seconds) {
   s.vy = (cos - damping * sin) * s.vy - (23 * 23 + damping * damping) * sin * y;
 };
 
-Blockly.BlockDragger.jellyMatrix_ = function(state) {
+Blockly.BlockDragger.jellyMatrix_ = function(state, anchor = state.anchor) {
   // Compress across the stretch axis to preserve area and keep the grab point still.
   var gain = (state.subtle ? 0.15 : 1) / Math.max(1, Math.hypot(state.x, state.y) / 0.33);
   var x = state.x * gain;
   var y = state.y * gain;
-  var anchor = state.anchor;
   var base = Math.sqrt(1 + x * x + y * y);
   var a = base + x;
   var d = base - x;
@@ -436,6 +460,8 @@ Blockly.BlockDragger.landJelly_ = function(state, root) {
 };
 
 Blockly.BlockDragger.prototype.stopJelly_ = function() {
+  this.noteLayers_?.forEach(layer => layer.replaceWith(...layer.childNodes));
+  this.noteLayers_ = null;
   if (!this.jelly_) return;
   cancelAnimationFrame(this.jelly_.frame);
   this.jelly_.group.removeAttribute('transform');
@@ -469,6 +495,7 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
   var frameTarget = this.frameDropTarget_;
   clearTimeout(this.previewSoundTimer_);
   var jelly = this.jelly_;
+  const notes = this.noteLayers_?.map(layer => layer.firstElementChild).filter(Boolean);
   this.stopJelly_();
   this.dragIconData_ = [];
   var isOutside = this.wasOutside_;
@@ -525,7 +552,18 @@ Blockly.BlockDragger.prototype.endBlockDrag = function(e, currentDragDeltaXY) {
     this.maybeRetractUnusedAutoTailAfterDrag_();
     this.scheduleAutoExtendedTailShadowReconcile_(reconcileBlocks);
     this.draggingBlock_.scheduleSnapAndBump();
-    if (jelly && !isOutside) Blockly.BlockDragger.landJelly_(jelly, this.draggingBlock_.getSvgRoot());
+    if (jelly && !isOutside) {
+      const root = this.draggingBlock_.getSvgRoot();
+      if (notes?.length) {
+        const grip = new DOMPoint(jelly.anchor.x, jelly.anchor.y).matrixTransform(root.getScreenCTM());
+        for (const node of notes) {
+          if (!node.isConnected) continue;
+          const anchor = grip.matrixTransform(node.getScreenCTM().inverse());
+          Blockly.BlockDragger.landJelly_({...jelly, anchor}, node);
+        }
+      }
+      Blockly.BlockDragger.landJelly_(jelly, root);
+    }
   }
 
   this.clearAutoExtendDragState_();
